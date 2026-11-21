@@ -1,0 +1,5 @@
+target/
+private_media/
+.env*
+*.log
+.DS_Store

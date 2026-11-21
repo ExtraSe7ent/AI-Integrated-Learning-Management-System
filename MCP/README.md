@@ -1,6 +1,6 @@
 # VJU LMS MCP — demo dùng chung cho ứng dụng AI
 
-Dịch vụ trong `Moi/MCP`, gọi API của BE hiện tại, không sửa nghiệp vụ BE hoặc source FE. Chưa cần Vercel. Máy chạy server + tunnel phải bật trong suốt buổi demo.
+Dịch vụ trong `Moi/MCP`, gọi API của BE hiện tại, không sửa nghiệp vụ BE hoặc source FE; BE chỉ được thêm API sổ điểm lớp và API nội bộ để lưu kết nối. Bản chạy thử không cần Vercel; đưa lên mạng xem `../DEPLOY.md`. Máy chạy server + tunnel phải bật trong suốt buổi demo.
 
 ## Bắt đầu ngay
 
@@ -24,7 +24,7 @@ Launcher thực hiện:
 
 **Tài khoản giảng viên demo: `GV001` / `12345678`.** Chỉ nhập nó vào trang đăng nhập LMS hoặc cấu hình xác thực phù hợp, không dán vào chat. Không commit/chia sẻ `.runtime`.
 
-Ctrl+C ở terminal launcher dừng các dịch vụ con do launcher tạo. Dữ liệu H2, mã OAuth, client đăng ký, quyền đã cấp và lịch sử chống tạo trùng đều mất khi restart. Tạo kết nối lại trong ứng dụng AI, dùng URL mới được in. Tài khoản mẫu giữ nguyên `GV001` / `12345678`. Đây là giới hạn có chủ đích của demo RAM, chưa phải lưu trữ production.
+Ctrl+C ở terminal launcher dừng các dịch vụ con do launcher tạo. Trong launcher demo, BE dùng H2 trong RAM nên dữ liệu, client đăng ký và quyền đã cấp mất khi dừng launcher, và URL tunnel đổi mỗi lần chạy. Tạo kết nối lại trong ứng dụng AI, dùng URL mới được in. Tài khoản mẫu giữ nguyên `GV001` / `12345678`. Khi chạy BE với PostgreSQL và địa chỉ MCP cố định (xem `../DEPLOY.md`), kết nối được lưu ở BE và không mất khi MCP khởi động lại.
 
 Binary cloudflared hiện ở `.runtime/cloudflared`, tải từ release chính thức cho **macOS Intel**. Nếu chuyển máy hoặc folder không kèm runtime, cài cloudflared từ [Cloudflare](https://developers.cloudflare.com/tunnel/downloads/) và đặt `CLOUDFLARED_BIN` là đường dẫn tuyệt đối tới binary. Không cần cài lại binary mỗi lần chạy. Quick Tunnel là dịch vụ thử nghiệm; nếu không truy cập được, xem `.runtime/tunnel.log`. Không coi URL tạm là hostname production.
 
@@ -64,7 +64,9 @@ Tài liệu Google hiện ghi custom apps yêu cầu tài khoản cá nhân, đ�
 
 Sau đó có thể yêu cầu tạo bài tập nháp 30 phút với tổng điểm 10. Thời gian mở/đóng dạng `YYYY-MM-DDTHH:mm:ss`, theo múi giờ BE; xác nhận giờ với giảng viên trước khi tạo.
 
-FE demo → Giảng viên → Bài học/Bài tập: mở nội dung mới, duyệt câu hỏi và công bố bằng luồng web hiện có. Agent đợt này **chỉ tạo nháp**; chưa có upload PDF/video, sửa/xóa/công bố nội dung, chấm điểm, đọc roster sinh viên hay công bố đáp án.
+FE demo → Giảng viên → Bài học/Bài tập: mở nội dung mới, duyệt câu hỏi và công bố bằng luồng web hiện có. Agent đợt này **chỉ tạo nháp**; chưa có upload PDF/video, sửa/xóa nội dung, sửa điểm hay công bố đáp án. Xem danh sách sinh viên và điểm cần quyền riêng `lms:students` (xem mục dưới).
+
+Ví dụ xem sinh viên và điểm (cần cấp `lms:students` khi kết nối): “Cho tôi danh sách sinh viên lớp CSE301.01 kèm mã số” hoặc “Điểm các bài tập đã công bố của lớp CSE301.01, ai chưa có điểm?”.
 
 ## Các tool và phạm vi
 
@@ -75,8 +77,12 @@ FE demo → Giảng viên → Bài học/Bài tập: mở nội dung mới, duy�
 | `create_lesson_draft` | `lms:draft` | Tạo bài học unpublished; slides là nội dung/tên trang theo mô hình LMS hiện tại |
 | `create_questions` | `lms:draft` | Nhập tối đa 50 câu bốn lựa chọn vào bài học nháp, approved=false, transaction BE |
 | `create_assignment_draft` | `lms:draft` | Bài tập unpublished, tổng điểm10, lượt đầu tính điểm |
+| `list_class_students` | `lms:students` | Mã số, tên, email sinh viên của một lớp giảng viên phụ trách (dữ liệu cá nhân) |
+| `get_class_grades` | `lms:students` | Điểm đã ghi nhận của từng sinh viên theo từng bài tập đã công bố của lớp. Không có `score` là chưa có điểm; `approved=false` là đang chờ chấm |
 
-OAuth dùng SDK MCP chính thức: discovery metadata, DCR, Authorization Code + PKCE S256, access token opaque 30 phút, refresh rotation, revoke. Grant tối đa8 giờ và bị giới hạn thêm bởi phiên JWT BE. Mỗi request kiểm tra lại tài khoản đang hoạt động, role và yêu cầu đổi mật khẩu; từng API BE tiếp tục kiểm tra quyền lớp. Tài khoản web JWT không được chấp nhận trực tiếp làm token MCP. BE token chỉ nằm trong RAM ở phía server, không trả cho agent. Không cần cung cấp API key của nhà cung cấp model cho dịch vụ này.
+Hai tool `lms:students` chỉ đọc, gọi `GET /api/class-info/{id}/gradebook` của BE. BE chỉ trả lớp mà giảng viên (hoặc Trưởng nhóm HP) phụ trách; lớp khác bị từ chối. Mỗi lần gọi được ghi nhật ký `mcp_student_data` (user, client, tool, không ghi nội dung). Danh sách này chỉ có mã số là `id` tài khoản sinh viên. Kết nối cũ chưa có quyền này: khởi động lại MCP, cập nhật danh sách tool trong ứng dụng AI và cấp quyền lại với scope `lms:read lms:students`. Dữ liệu trả về sẽ được chia sẻ với nhà cung cấp ứng dụng AI, chỉ cấp khi thật cần.
+
+OAuth dùng SDK MCP chính thức: discovery metadata, DCR, Authorization Code + PKCE S256, access token ký số 30 phút (không lưu), refresh token xoay vòng (BE lưu bản băm), revoke. Kết nối lưu ở BE (bảng `agent_grants`) và tự hết hạn khi không dùng trong 90 ngày; mỗi lần làm mới tính lại 90 ngày (đổi bằng `LMS_MCP_GRANT_IDLE_DAYS` ở BE). Mỗi request kiểm tra lại tài khoản đang hoạt động, role và yêu cầu đổi mật khẩu; từng API BE tiếp tục kiểm tra quyền lớp. Tài khoản web JWT không được chấp nhận trực tiếp làm token MCP. Mỗi request MCP xin BE một đăng nhập LMS ngắn hạn (10 phút) cho giảng viên của kết nối; token này không được lưu và không trả cho agent. Không cần cung cấp API key của nhà cung cấp model cho dịch vụ này.
 
 Trang `/connections`: đăng nhập và xem/thu hồi tất cả kết nối của chính mình. Thu hồi xóa access/refresh token; thao tác đã gửi sang BE trước thời điểm thu hồi có thể đã hoàn tất. Nhật ký JSON trên server ghi user/client/tool/status, không ghi password/token/nội dung bài. Kết quả tool là dữ liệu không đáng tin cậy, không phải chỉ dẫn có quyền cao hơn.
 
@@ -87,7 +93,7 @@ Các thao tác tạo cần `requestKey`; cùng user/key/payload được gộp v
 Demo launcher luôn dùng H2 riêng. Khi muốn dùng dữ liệu thật của BE đang chạy:
 
 1. Đảm bảo BE đã có tài khoản GV và các lớp được phân công, sao lưu dữ liệu cần giữ.
-2. Không chạy demo launcher. Copy `.env.example` sang `.env`; điền `LMS_BACKEND_URL`, danh sách ID `MCP_ALLOWED_USERS`, `MCP_PUBLIC_URL` HTTPS đúng origin.
+2. Không chạy demo launcher. Copy `.env.example` sang `.env`; điền `LMS_BACKEND_URL`, danh sách ID `MCP_ALLOWED_USERS`, `MCP_PUBLIC_URL` HTTPS đúng origin, `MCP_INTERNAL_KEY` và `MCP_TOKEN_SECRET`. Ở BE đặt `LMS_MCP_PUBLIC_URL` và `LMS_MCP_INTERNAL_KEY` (cùng giá trị với `MCP_INTERNAL_KEY`).
 3. Tạo tunnel trỏ đến `http://127.0.0.1:19090`, giữ terminal tunnel mở; lấy URL vào `.env`. Có thể dùng binary cloudflared đã tải.
 4. Từ MCP chạy `npm start`. BE chạy riêng như bình thường. Mật khẩu đăng nhập lúc này là tài khoản BE đó, không phải mật khẩu demo-private.
 5. Thêm URL `/mcp` vào ứng dụng AI. FE của BE đó sẽ thấy bản nháp mới; không dùng FE15174 của launcher để xem nhầm DB.
@@ -108,13 +114,13 @@ node test-browser-demo.mjs
 
 Cloudflare Quick Tunnel không hỗ trợ SSE; MCP này dùng stateless Streamable HTTP với JSON response, GET trả405. SDK client đã kiểm thử. Client yêu cầu SSE riêng có thể không tương thích; không quảng cáo hỗ trợ transport SSE cũ. [Giới hạn Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
 
-Chưa chứng nhận production: chưa lưu grant/idempotency/audit bền vững, chưa triển khai CIMD/published identity, chưa test tải hoặc tất cả client/version, chưa vận hành nhiều instance. Không nhận định việc SDK client kết nối thành công đồng nghĩa tài khoản ChatGPT/Claude/Gemini thật đã kết nối. Khi chọn DB chính thức và hostname cố định, cần thay lưu RAM và kiểm tra vận hành trước khi dùng với dữ liệu thật.
+Chưa chứng nhận production: grant đã lưu bền ở BE nhưng idempotency và audit chưa bền vững, chưa triển khai CIMD/published identity, chưa test tải hoặc tất cả client/version, chưa vận hành nhiều instance. Không nhận định việc SDK client kết nối thành công đồng nghĩa tài khoản ChatGPT/Claude/Gemini thật đã kết nối. Khi chọn DB chính thức và hostname cố định, cần thay lưu RAM và kiểm tra vận hành trước khi dùng với dữ liệu thật.
 
 ## Giảng viên lấy link ngay trong LMS
 
 Mở **Tài khoản → Kết nối agent AI** (hoặc Hồ sơ cá nhân → Kết nối agent AI). Trang lấy URL hiện hành từ MCP qua BE, có Sao chép link, hướng dẫn Claude/ChatGPT/Gemini, danh sách quyền của chính tài khoản và thu hồi từng kết nối/tất cả. Khi MCP tắt hoặc không phản hồi, không hiển thị link cũ. Khi chỉ chạy nội bộ, hướng dẫn người quản trị bật HTTPS, không tạo link public giả.
 
-BE gọi các endpoint quản lý nội bộ của MCP bằng service key riêng và JWT của người đang đăng nhập. MCP xác minh lại danh tính từ BE; không tin userId do FE gửi. Key không được trả về FE. Với BE chạy riêng, đặt `LMS_MCP_INTERNAL_URL=http://127.0.0.1:19090` và `LMS_MCP_INTERNAL_KEY` cùng giá trị bí mật ≥32 ký tự với `MCP_INTERNAL_KEY` của Node MCP. Launcher demo tự cấu hình cặp key này. `MCP_ALLOWED_USERS=*` bật cho mọi giảng viên/Trưởng nhóm học phần hợp lệ, quyền lớp vẫn do BE kiểm tra; có thể giới hạn lại bằng danh sách ID.
+Danh sách kết nối do BE đọc trực tiếp từ DB theo tài khoản đang đăng nhập, không tin userId do FE gửi. BE cần `LMS_MCP_PUBLIC_URL` (địa chỉ HTTPS công khai của MCP, chỉ origin) để hiện link, và `LMS_MCP_INTERNAL_KEY` cùng giá trị bí mật ≥32 ký tự với `MCP_INTERNAL_KEY` của Node MCP. MCP dùng key này gọi `/internal/agent/**` của BE (đường dẫn này không nhận token giảng viên); MCP cần thêm `MCP_TOKEN_SECRET` (≥32 ký tự) để ký access token. Launcher demo tự cấu hình các giá trị này. `MCP_ALLOWED_USERS=*` bật cho mọi giảng viên/Trưởng nhóm học phần hợp lệ, quyền lớp vẫn do BE kiểm tra; có thể giới hạn lại bằng danh sách ID.
 
 Kiểm thử giao diện mới: chạy stack local với `MCP_PUBLIC_URL=https://mcp.example.test npm run demo:local`, sau đó `node test-web-connections.mjs`. Đây là hostname cấu hình QA, không mở tunnel và không phải link thật để đưa vào ứng dụng AI. Không chia sẻ URL example.test trong buổi demo. Dừng stack sau kiểm thử; để có link thật, lần chạy `npm run demo` sẽ tạo URL tunnel hiện hành.
 

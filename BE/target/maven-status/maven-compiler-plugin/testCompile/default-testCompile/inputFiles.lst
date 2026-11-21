@@ -10,6 +10,7 @@
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/test/java/vn/edu/vju/lms/crypto/AesServiceTest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/test/java/vn/edu/vju/lms/dao/ClassInfoDaoImplTest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/test/java/vn/edu/vju/lms/rest/AgentConnectionRestTest.java
+/Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/test/java/vn/edu/vju/lms/rest/AgentInternalRestTest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/test/java/vn/edu/vju/lms/rest/AppealRestTest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/test/java/vn/edu/vju/lms/rest/AssessmentDeadlineRestTest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/test/java/vn/edu/vju/lms/rest/AssignmentLifecycleSecurityRestTest.java
@@ -25,6 +26,7 @@
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/test/java/vn/edu/vju/lms/rest/CourseRestTest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/test/java/vn/edu/vju/lms/rest/ExamAndAnalyticsRestTest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/test/java/vn/edu/vju/lms/rest/FeedbackRestTest.java
+/Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/test/java/vn/edu/vju/lms/rest/GradebookRestTest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/test/java/vn/edu/vju/lms/rest/IndirectClassScopeRestTest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/test/java/vn/edu/vju/lms/rest/KnowledgeGapRestTest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/test/java/vn/edu/vju/lms/rest/LearningFlowRestTest.java

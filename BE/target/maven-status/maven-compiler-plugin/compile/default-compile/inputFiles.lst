@@ -40,6 +40,8 @@
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/crypto/AesService.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/crypto/CryptoException.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/crypto/EncryptedStringConverter.java
+/Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/dao/IAgentClientDao.java
+/Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/dao/IAgentGrantDao.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/dao/IAppealDao.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/dao/IAssessmentDao.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/dao/IAssignmentDao.java
@@ -72,6 +74,8 @@
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/dao/IStudyProgressDao.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/dao/IStudySessionDao.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/dao/IUserAccountDao.java
+/Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/dao/impl/AgentClientDaoImpl.java
+/Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/dao/impl/AgentGrantDaoImpl.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/dao/impl/AppealDaoImpl.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/dao/impl/AssessmentDaoImpl.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/dao/impl/AssignmentDaoImpl.java
@@ -105,6 +109,8 @@
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/dao/impl/StudySessionDaoImpl.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/dao/impl/UserAccountDaoImpl.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/dao/repository/ClassInfoRepository.java
+/Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/entity/AgentClient.java
+/Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/entity/AgentGrant.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/entity/Appeal.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/entity/Assessment.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/entity/Assignment.java
@@ -140,6 +146,7 @@
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/entity/StudySession.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/entity/UserAccount.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/AgentConnectionRest.java
+/Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/AgentInternalRest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/AnalyticsRest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/AppealRest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/AssessmentRest.java
@@ -153,6 +160,7 @@
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/CoordinationItemRest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/CourseRest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/FeedbackRest.java
+/Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/GradebookRest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/KnowledgeGapRest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/LessonRest.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/LiveRest.java
@@ -181,6 +189,7 @@
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/impl/CourseRestImpl.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/impl/FeedbackImageRestImpl.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/impl/FeedbackRestImpl.java
+/Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/impl/GradebookRestImpl.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/impl/KnowledgeGapRestImpl.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/impl/LessonRestImpl.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/rest/impl/LiveRestImpl.java
@@ -201,6 +210,7 @@
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/security/TeachingScope.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/security/UserPrincipal.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/AgentConnectionService.java
+/Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/AgentGrantService.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/AnalyticsService.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/AppealService.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/AssessmentGrader.java
@@ -219,6 +229,7 @@
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/ExamOrder.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/FeedbackImageService.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/FeedbackService.java
+/Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/GradebookService.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/KnowledgeGapService.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/LessonService.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/LiveService.java
@@ -249,6 +260,7 @@
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/impl/CoordinationItemServiceImpl.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/impl/CourseServiceImpl.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/impl/FeedbackServiceImpl.java
+/Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/impl/GradebookServiceImpl.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/impl/KnowledgeGapServiceImpl.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/impl/LessonServiceImpl.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/service/impl/LiveServiceImpl.java
@@ -275,6 +287,7 @@
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/wrapper/CoordinationItemWrapper.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/wrapper/CourseWrapper.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/wrapper/FeedbackWrapper.java
+/Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/wrapper/GradebookWrappers.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/wrapper/KnowledgeGapWrapper.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/wrapper/LessonWrapper.java
 /Users/quanganh/Documents/Study/Nam4/Ky1/Phat_trien_ung_dung_nang_cao/AI-Integrated-Learning-Management-System/BE/src/main/java/vn/edu/vju/lms/wrapper/LiveWrappers.java

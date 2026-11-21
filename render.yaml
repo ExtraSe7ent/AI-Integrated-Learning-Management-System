@@ -1,0 +1,63 @@
+# Render Blueprint: BE (Spring Boot) và MCP (Node) trên gói miễn phí. FE chạy trên Vercel, database trên Supabase.
+# Giá trị "sync: false" được hỏi khi tạo Blueprint (không lưu trong Git). Xem DEPLOY.md.
+services:
+  - type: web
+    name: vju-lms-backend
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./BE/Dockerfile
+    dockerContext: ./BE
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "5432"
+      - key: DB_NAME
+        value: postgres
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_PARAMS
+        value: "?sslmode=require"
+      - key: LMS_JWT_SECRET
+        sync: false
+      - key: LMS_AES_PASSPHRASE
+        sync: false
+      - key: LMS_AES_SALT
+        sync: false
+      - key: LMS_MCP_PUBLIC_URL
+        sync: false
+      - key: LMS_MCP_INTERNAL_KEY
+        sync: false
+      - key: LMS_CORS_ORIGINS
+        sync: false
+      - key: LMS_SEED_ENABLED
+        value: "true"
+      - key: LMS_TIME_ZONE
+        value: Asia/Ho_Chi_Minh
+
+  - type: web
+    name: vju-lms-mcp
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./MCP/Dockerfile
+    dockerContext: ./MCP
+    healthCheckPath: /health
+    envVars:
+      - key: MCP_PUBLIC_URL
+        sync: false
+      - key: LMS_BACKEND_URL
+        sync: false
+      - key: MCP_INTERNAL_KEY
+        sync: false
+      - key: MCP_TOKEN_SECRET
+        sync: false
+      - key: MCP_ALLOWED_USERS
+        value: "*"
+      - key: MCP_TRUST_PROXY
+        value: "1"

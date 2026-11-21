@@ -29,8 +29,12 @@ public class LmsProperties {
 
     @Data
     public static class Mcp {
-        private String internalUrl = "";
+        /** The public HTTPS origin of the MCP service, shown to lecturers as the address to add in their AI app. */
+        private String publicUrl = "";
+        /** Shared secret of the MCP service, which calls /internal/agent/** to keep its connections here. */
         private String internalKey = "";
+        /** A connection that is not refreshed for this many days expires; every refresh starts the count again. */
+        private long grantIdleDays = 90;
     }
 
     @Data
