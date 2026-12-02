@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -14,33 +15,51 @@ import lombok.Setter;
 public class Appeal {
 
     @Id
-    @Column(length = 100)
+    @Column(length = 64)
     private String id;
 
-    @Column(name = "owner_id", length = 50)
-    private String ownerId;
+    @Column(length = 64)
+    private String attemptId;
 
-    private String assignmentId;
+    @Column(length = 64)
+    private String lessonId;
 
-    @Column(columnDefinition = "TEXT")
-    private String question;
+    @Column(length = 64)
+    private String courseId;
+
+    @Column(length = 50)
+    private String studentId;
+
+    @Column(length = 50)
+    private String lecturerId;
+
+    @Column(length = 64)
+    private String questionId;
+
+    private int questionNumber;
 
     @Column(columnDefinition = "TEXT")
     private String reason;
 
+    @Column(length = 20)
+    private String status;
+
+    private Double oldPoints;
+
+    private Double newPoints;
+
+    private Double maxPoints;
+
+    private Double oldTotal;
+
+    private Double newTotal;
+
     @Column(columnDefinition = "TEXT")
     private String response;
 
-    private Double grade;
+    private Instant createdAt;
 
-    private String status;
+    private Instant respondedAt;
 
-    private Integer questionIndex;
-
-    @Column(columnDefinition = "TEXT")
-    private String answer;
-
-    private Double previousPoints;
-
-    private Double maxPoints;
+    private String respondedBy;
 }

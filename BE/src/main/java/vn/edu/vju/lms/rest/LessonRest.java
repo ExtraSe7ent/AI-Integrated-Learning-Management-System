@@ -1,10 +1,10 @@
 package vn.edu.vju.lms.rest;
 
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -14,50 +14,103 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import vn.edu.vju.lms.common.web.PageResponse;
-import vn.edu.vju.lms.wrapper.LessonWrapper;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
+import vn.edu.vju.lms.wrapper.LessonWrappers.CreateLessonRequest;
+import vn.edu.vju.lms.wrapper.LessonWrappers.LessonDetail;
+import vn.edu.vju.lms.wrapper.LessonWrappers.LessonItem;
+import vn.edu.vju.lms.wrapper.LessonWrappers.LessonStudentRow;
+import vn.edu.vju.lms.wrapper.LessonWrappers.LinkRequest;
+import vn.edu.vju.lms.wrapper.LessonWrappers.OrderRequest;
+import vn.edu.vju.lms.wrapper.LessonWrappers.PendingChanges;
+import vn.edu.vju.lms.wrapper.LessonWrappers.ReferenceView;
+import vn.edu.vju.lms.wrapper.StudyWrappers.CourseOutline;
+import vn.edu.vju.lms.wrapper.StudyWrappers.StudentLesson;
 
-@Tag(name = "Bài học")
-@RequestMapping("/api/lessons")
+@Tag(name = "Bài học", description = "Bài học, slide, tài liệu tham khảo, công bố và cập nhật (mục 3.3, 3.4, 3.6, 4.3)")
+@RequestMapping("/api")
 public interface LessonRest {
 
-    @Operation(summary = "Lấy bài học theo id")
-    @PreAuthorize("isAuthenticated()")
-    @GetMapping("/{id}")
-    ResponseEntity<LessonWrapper> get(@PathVariable String id);
+    String STAFF = "hasAnyRole('LECTURER','COURSE_LEADER','DEAN')";
+    String LECTURER = "hasAnyRole('LECTURER','COURSE_LEADER')";
 
-    @Operation(summary = "Danh sách toàn bộ bài học")
-    @PreAuthorize("isAuthenticated()")
-    @GetMapping
-    ResponseEntity<List<LessonWrapper>> list();
+    @Operation(summary = "Danh sách bài học của khóa (giảng viên, trưởng nhóm HP)")
+    @PreAuthorize(STAFF)
+    @GetMapping("/courses/{courseId}/lessons")
+    ResponseEntity<List<LessonItem>> lessons(@PathVariable String courseId);
 
-    @Operation(summary = "Tìm kiếm, sắp xếp và phân trang bài học")
-    @PreAuthorize("isAuthenticated()")
-    @GetMapping("/search")
-    ResponseEntity<PageResponse<LessonWrapper>> search(
-            @Parameter(description = "Ví dụ: title~rest,published:true") @RequestParam(required = false) String search,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size,
-            @Parameter(description = "Ví dụ: title,asc;id,desc") @RequestParam(required = false) String sort);
+    @Operation(summary = "Thêm bài học (trạng thái Nháp)")
+    @PreAuthorize(LECTURER)
+    @PostMapping("/courses/{courseId}/lessons")
+    ResponseEntity<LessonItem> create(@PathVariable String courseId, @Valid @RequestBody CreateLessonRequest request);
 
-    @Operation(summary = "Tạo bài học")
-    @PreAuthorize("hasAnyRole('ADMIN','LECTURER','COURSE_LEADER')")
-    @PostMapping
-    ResponseEntity<LessonWrapper> create(@Valid @RequestBody LessonWrapper wrapper);
+    @Operation(summary = "Đổi thứ tự bài học (kéo thả)")
+    @PreAuthorize(LECTURER)
+    @PutMapping("/courses/{courseId}/lessons/order")
+    ResponseEntity<List<LessonItem>> reorder(@PathVariable String courseId, @Valid @RequestBody OrderRequest request);
 
-    @Operation(summary = "Cập nhật bài học, chỉ các trường khác null")
-    @PreAuthorize("hasAnyRole('ADMIN','LECTURER','COURSE_LEADER')")
-    @PutMapping("/{id}")
-    ResponseEntity<LessonWrapper> update(@PathVariable String id, @RequestBody LessonWrapper wrapper);
+    @Operation(summary = "Chi tiết bài học; trưởng nhóm HP mở bài được tính là đã rà soát")
+    @PreAuthorize(STAFF)
+    @GetMapping("/lessons/{lessonId}")
+    ResponseEntity<LessonDetail> detail(@PathVariable String lessonId);
 
-    @Operation(summary = "Xóa bài học")
-    @PreAuthorize("hasAnyRole('ADMIN','LECTURER','COURSE_LEADER')")
-    @DeleteMapping("/{id}")
-    ResponseEntity<Void> delete(@PathVariable String id);
+    @Operation(summary = "Đổi tên bài học")
+    @PreAuthorize(LECTURER)
+    @PutMapping("/lessons/{lessonId}")
+    ResponseEntity<LessonItem> rename(@PathVariable String lessonId, @Valid @RequestBody CreateLessonRequest request);
 
-    @Operation(summary = "Đếm bài học")
-    @PreAuthorize("isAuthenticated()")
-    @GetMapping("/count")
-    ResponseEntity<Long> count();
+    @Operation(summary = "Tải slide lên hoặc thay slide (PDF, PPTX, tối đa 50 MB)")
+    @PreAuthorize(LECTURER)
+    @PostMapping(value = "/lessons/{lessonId}/slide", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    ResponseEntity<LessonDetail> uploadSlide(@PathVariable String lessonId, @RequestPart("file") MultipartFile file);
+
+    @Operation(summary = "Tải tài liệu tham khảo lên")
+    @PreAuthorize(LECTURER)
+    @PostMapping(value = "/lessons/{lessonId}/references", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    ResponseEntity<ReferenceView> addFile(@PathVariable String lessonId, @RequestPart("file") MultipartFile file);
+
+    @Operation(summary = "Thêm liên kết ngoài làm tài liệu tham khảo")
+    @PreAuthorize(LECTURER)
+    @PostMapping("/lessons/{lessonId}/references/link")
+    ResponseEntity<ReferenceView> addLink(@PathVariable String lessonId, @Valid @RequestBody LinkRequest request);
+
+    @Operation(summary = "Xóa tài liệu tham khảo")
+    @PreAuthorize(LECTURER)
+    @DeleteMapping("/references/{referenceId}")
+    ResponseEntity<Void> deleteReference(@PathVariable String referenceId);
+
+    @Operation(summary = "Tiến độ sinh viên theo bài: xem slide, câu hỏi trước giờ, truy cập gần nhất")
+    @PreAuthorize(STAFF)
+    @GetMapping("/lessons/{lessonId}/students")
+    ResponseEntity<List<LessonStudentRow>> students(@PathVariable String lessonId);
+
+    @Operation(summary = "Công bố bài học (cần có slide)")
+    @PreAuthorize(LECTURER)
+    @PostMapping("/lessons/{lessonId}/publish")
+    ResponseEntity<LessonDetail> publish(@PathVariable String lessonId);
+
+    @Operation(summary = "Các thay đổi chưa lưu của bài đã công bố")
+    @PreAuthorize(LECTURER)
+    @GetMapping("/lessons/{lessonId}/pending-changes")
+    ResponseEntity<PendingChanges> pendingChanges(@PathVariable String lessonId);
+
+    @Operation(summary = "Cập nhật bài đã công bố: áp dụng thay đổi và chấm lại bài làm bị ảnh hưởng")
+    @PreAuthorize(LECTURER)
+    @PostMapping("/lessons/{lessonId}/apply-changes")
+    ResponseEntity<LessonDetail> applyChanges(@PathVariable String lessonId);
+
+    @Operation(summary = "Bỏ các thay đổi chưa lưu")
+    @PreAuthorize(LECTURER)
+    @PostMapping("/lessons/{lessonId}/discard-changes")
+    ResponseEntity<LessonDetail> discardChanges(@PathVariable String lessonId);
+
+    @Operation(summary = "Xem như sinh viên · nội dung bài học của khóa")
+    @PreAuthorize(LECTURER)
+    @GetMapping("/lessons/{lessonId}/preview/outline")
+    ResponseEntity<CourseOutline> previewOutline(@PathVariable String lessonId);
+
+    @Operation(summary = "Xem như sinh viên · trang bài học")
+    @PreAuthorize(LECTURER)
+    @GetMapping("/lessons/{lessonId}/preview")
+    ResponseEntity<StudentLesson> previewLesson(@PathVariable String lessonId);
 }

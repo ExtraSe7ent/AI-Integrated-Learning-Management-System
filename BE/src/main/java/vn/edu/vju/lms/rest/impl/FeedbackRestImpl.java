@@ -4,10 +4,13 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
-import vn.edu.vju.lms.common.web.PageResponse;
 import vn.edu.vju.lms.rest.FeedbackRest;
 import vn.edu.vju.lms.service.FeedbackService;
-import vn.edu.vju.lms.wrapper.FeedbackWrapper;
+import vn.edu.vju.lms.wrapper.FeedbackWrappers.FeedbackBox;
+import vn.edu.vju.lms.wrapper.FeedbackWrappers.FeedbackRequest;
+import vn.edu.vju.lms.wrapper.FeedbackWrappers.FeedbackView;
+import vn.edu.vju.lms.wrapper.FeedbackWrappers.FixedRequest;
+import vn.edu.vju.lms.wrapper.FeedbackWrappers.TextRequest;
 
 @RestController
 public class FeedbackRestImpl implements FeedbackRest {
@@ -19,38 +22,52 @@ public class FeedbackRestImpl implements FeedbackRest {
     }
 
     @Override
-    public ResponseEntity<FeedbackWrapper> get(String id) {
-        return ResponseEntity.ok(service.get(id));
+    public ResponseEntity<FeedbackView> create(String lessonId, FeedbackRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(lessonId, request));
     }
 
     @Override
-    public ResponseEntity<List<FeedbackWrapper>> list() {
-        return ResponseEntity.ok(service.listAll());
+    public ResponseEntity<List<FeedbackView>> forLesson(String lessonId) {
+        return ResponseEntity.ok(service.forLesson(lessonId));
     }
 
     @Override
-    public ResponseEntity<PageResponse<FeedbackWrapper>> search(String search, int page, int size, String sort) {
-        return ResponseEntity.ok(service.search(search, page, size, sort));
+    public ResponseEntity<FeedbackBox> box(String courseId, String tab) {
+        return ResponseEntity.ok(service.box(courseId, tab));
     }
 
     @Override
-    public ResponseEntity<FeedbackWrapper> create(FeedbackWrapper wrapper) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(wrapper));
+    public ResponseEntity<FeedbackView> get(String feedbackId) {
+        return ResponseEntity.ok(service.get(feedbackId));
     }
 
     @Override
-    public ResponseEntity<FeedbackWrapper> update(String id, FeedbackWrapper wrapper) {
-        return ResponseEntity.ok(service.update(id, wrapper));
+    public ResponseEntity<FeedbackView> keep(String feedbackId, TextRequest request) {
+        return ResponseEntity.ok(service.keep(feedbackId, request.content()));
     }
 
     @Override
-    public ResponseEntity<Void> delete(String id) {
-        service.delete(id);
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<FeedbackView> fixed(String feedbackId, FixedRequest request) {
+        return ResponseEntity.ok(service.fixed(feedbackId, request));
     }
 
     @Override
-    public ResponseEntity<Long> count() {
-        return ResponseEntity.ok(service.count());
+    public ResponseEntity<FeedbackView> reply(String feedbackId, TextRequest request) {
+        return ResponseEntity.ok(service.reply(feedbackId, request.content()));
+    }
+
+    @Override
+    public ResponseEntity<FeedbackView> close(String feedbackId) {
+        return ResponseEntity.ok(service.close(feedbackId));
+    }
+
+    @Override
+    public ResponseEntity<FeedbackView> reopen(String feedbackId, TextRequest request) {
+        return ResponseEntity.ok(service.reopen(feedbackId, request == null ? null : request.content()));
+    }
+
+    @Override
+    public ResponseEntity<FeedbackView> remind(String feedbackId) {
+        return ResponseEntity.ok(service.remind(feedbackId));
     }
 }

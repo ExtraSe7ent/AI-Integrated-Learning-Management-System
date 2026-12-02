@@ -1,0 +1,684 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import QRCode from "qrcode";
+import { ChevronRight, Clock, Copy, Download, Play, Plus, Sparkles, Square, Trash2 } from "lucide-react";
+import { lecturerApi, lessonApi, liveApi } from "../api/endpoints";
+import type { LiveHostView, LiveQuestionView, LiveType } from "../api/types";
+import { download } from "../shared/excel";
+import { Empty, Field, Loading, StatusBadge, Tabs, useAction, useLoad, useToast } from "../shared/UI";
+import { date, letters, num, time } from "../shared/format";
+import { TYPE_LABEL } from "../shared/Quiz";
+
+const spaced = (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`;
+const duration = (seconds: number) => {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return m > 0 ? `${m} phút${s ? ` ${s} giây` : ""}` : `${s} giây`;
+};
+
+/** Danh sách phiên Hỏi trên lớp (mục 3.7 bước 1, Hình 37). */
+export function DanhSachPhien() {
+  const navigate = useNavigate();
+  const [course, setCourse] = useState("");
+  const [range, setRange] = useState("");
+  const courses = useLoad(() => lecturerApi.courses({}), []);
+  const from = range ? new Date(Date.now() - Number(range) * 86400000).toISOString() : undefined;
+  const { data, error } = useLoad(() => liveApi.sessions({ courseId: course || undefined, from }), [course, range]);
+  return (
+    <>
+      <div className="page-head">
+        <h1>Hỏi trên lớp</h1>
+        <button className="btn primary" onClick={() => navigate("/giang-vien/lop-truc-tiep/tao")}>
+          <Plus size={15} /> Tạo phiên mới
+        </button>
+      </div>
+      <div className="filters">
+        <select className="select" style={{ width: 260 }} value={course} onChange={(e) => setCourse(e.target.value)} aria-label="Môn học">
+          <option value="">Tất cả môn học</option>
+          {courses.data?.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.code} · {c.name}
+            </option>
+          ))}
+        </select>
+        <select className="select" style={{ width: 200 }} value={range} onChange={(e) => setRange(e.target.value)} aria-label="Khoảng thời gian">
+          <option value="">Mọi thời gian</option>
+          <option value="7">7 ngày qua</option>
+          <option value="30">30 ngày qua</option>
+        </select>
+      </div>
+      {!data ? (
+        <Loading error={error} />
+      ) : (
+        <div className="card flat">
+          {data.length === 0 ? (
+            <Empty title="Chưa có phiên nào">Bấm "Tạo phiên mới" để đặt câu hỏi cho sinh viên ngay trong giờ học.</Empty>
+          ) : (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Mã phiên</th>
+                  <th>Bài học · Khóa học</th>
+                  <th>Ngày diễn ra</th>
+                  <th>Trạng thái</th>
+                  <th>Tham gia</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {data.map((s) => (
+                  <tr key={s.id}>
+                    <td className="strong">{spaced(s.code)}</td>
+                    <td>
+                      <div className="strong">{s.title}</div>
+                      <div className="small muted">
+                        {s.lessonTitle} · {s.courseCode}
+                      </div>
+                    </td>
+                    <td>{date(s.date)}</td>
+                    <td>
+                      <StatusBadge status={s.status} />
+                    </td>
+                    <td>
+                      {s.joined}/{s.enrolled}
+                    </td>
+                    <td>
+                      {s.status === "ENDED" ? (
+                        <button className="btn sm" onClick={() => navigate(`/giang-vien/lop-truc-tiep/${s.id}/ket-qua`)}>
+                          Xem kết quả
+                        </button>
+                      ) : (
+                        <button className="btn sm primary" onClick={() => navigate(`/giang-vien/lop-truc-tiep/${s.id}`)}>
+                          {s.status === "WAITING" ? "Mở phiên" : "Theo dõi"}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+type Draft = Omit<LiveQuestionView, "id" | "number">;
+
+/** Tạo phiên: chọn khóa học, bài học và soạn câu hỏi (mục 3.7 bước 2 – 5, Hình 38). */
+export function TaoPhien() {
+  const navigate = useNavigate();
+  const courses = useLoad(() => lecturerApi.courses({}), []);
+  const [courseId, setCourseId] = useState("");
+  const lessons = useLoad(() => (courseId ? lessonApi.list(courseId) : Promise.resolve([])), [courseId]);
+  const [lessonId, setLessonId] = useState("");
+  const [title, setTitle] = useState("");
+  const [questions, setQuestions] = useState<Draft[]>([]);
+  const [adding, setAdding] = useState(false);
+  const { run, busy } = useAction();
+  const total = questions.reduce((sum, q) => sum + q.seconds, 0);
+
+  return (
+    <>
+      <div className="crumbs">
+        <Link to="/giang-vien/lop-truc-tiep">Hỏi trên lớp</Link> <ChevronRight size={13} /> Tạo phiên
+      </div>
+      <div className="page-head">
+        <div>
+          <h1>Tạo phiên mới</h1>
+          <p>Hệ thống cấp mã 6 số để sinh viên tham gia. Bạn bấm "Bắt đầu phiên" khi sẵn sàng.</p>
+        </div>
+      </div>
+      <div className="card">
+        <div className="grid-3">
+          <Field label="Khóa học">
+            <select
+              className="select"
+              value={courseId}
+              onChange={(e) => {
+                setCourseId(e.target.value);
+                setLessonId("");
+              }}
+            >
+              <option value="">Chọn khóa học</option>
+              {courses.data?.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.code} · {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Bài học">
+            <select className="select" value={lessonId} disabled={!courseId} onChange={(e) => setLessonId(e.target.value)}>
+              <option value="">Chọn bài học</option>
+              {lessons.data?.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.title}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Tên phiên (không bắt buộc)">
+            <input className="input" value={title} placeholder="Ví dụ: Ôn tập chương 3" onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+        </div>
+      </div>
+      {lessonId && (
+        <>
+          <div className="section-title row between">
+            <h2>Câu hỏi của phiên</h2>
+            <div className="row">
+              <button
+                className="btn"
+                disabled={busy}
+                onClick={async () => {
+                  const items = await run(() => liveApi.suggest(lessonId, 3), "Đã thêm câu hỏi AI gợi ý");
+                  if (items) setQuestions((q) => [...q, ...items.map(({ id: _id, number: _n, ...rest }) => rest)]);
+                }}
+              >
+                <Sparkles size={15} /> Tạo bằng AI
+              </button>
+              <button className="btn primary" onClick={() => setAdding(true)}>
+                <Plus size={15} /> Thêm câu hỏi
+              </button>
+            </div>
+          </div>
+          {adding && <LiveQuestionForm onCancel={() => setAdding(false)} onSave={(q) => { setQuestions((list) => [...list, q]); setAdding(false); }} />}
+          {questions.length === 0 && !adding && (
+            <div className="notice amber">Phiên chưa có câu hỏi nào. Thêm ít nhất 1 câu hỏi để tạo phiên.</div>
+          )}
+          <div className="card flat">
+            {questions.map((q, i) => (
+              <div key={i} className="list-item">
+                <span className="pos" style={{ width: 26, height: 26, borderRadius: "50%", background: "var(--sand)", display: "grid", placeItems: "center" }}>
+                  {i + 1}
+                </span>
+                <div className="grow">
+                  <div className="strong">{q.content}</div>
+                  <div className="small muted">
+                    {TYPE_LABEL[q.type]} · Đáp án đúng:{" "}
+                    {q.type === "FILL" ? q.correct.join(", ") : q.correct.map((c) => `${letters[Number(c)]}. ${q.options?.[Number(c)]}`).join(", ")}
+                  </div>
+                </div>
+                <span className="badge">
+                  <Clock size={12} /> {q.seconds} giây
+                </span>
+                <button className="btn ghost sm" onClick={() => setQuestions((list) => list.filter((_, k) => k !== i))} aria-label="Xóa câu hỏi">
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            ))}
+            {questions.length > 0 && (
+              <div className="list-item muted">
+                {questions.length} câu · tổng thời gian trả lời {duration(total)}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+      <div className="row mt" style={{ justifyContent: "flex-end" }}>
+        <button className="btn" onClick={() => navigate("/giang-vien/lop-truc-tiep")}>
+          Hủy
+        </button>
+        <button
+          className="btn primary"
+          disabled={busy || !lessonId || questions.length === 0}
+          onClick={async () => {
+            const created = await run(() => liveApi.create({ courseId, lessonId, title: title || undefined, questions }), "Đã tạo phiên");
+            if (created) navigate(`/giang-vien/lop-truc-tiep/${created.session.id}`, { replace: true });
+          }}
+        >
+          Tạo phiên
+        </button>
+      </div>
+    </>
+  );
+}
+
+function LiveQuestionForm({ onSave, onCancel }: { onSave: (q: Draft) => void; onCancel: () => void }) {
+  const [type, setType] = useState<LiveType>("MCQ");
+  const [content, setContent] = useState("");
+  const [options, setOptions] = useState(["", "", "", ""]);
+  const [correct, setCorrect] = useState<string[]>([]);
+  const [accepted, setAccepted] = useState("");
+  const [seconds, setSeconds] = useState(20);
+  const [explanation, setExplanation] = useState("");
+  const filled = options.filter((o) => o.trim());
+  const valid =
+    content.trim() &&
+    (type === "FILL" ? accepted.split(",").some((a) => a.trim()) : filled.length >= 2 && correct.length > 0 && correct.every((c) => options[Number(c)]?.trim()));
+  return (
+    <div className="card mb" style={{ borderColor: "var(--red-line)" }}>
+      <div className="grid-3">
+        <Field label="Dạng câu hỏi">
+          <select
+            className="select"
+            value={type}
+            onChange={(e) => {
+              setType(e.target.value as LiveType);
+              setCorrect([]);
+            }}
+          >
+            <option value="MCQ">Trắc nghiệm (một đáp án)</option>
+            <option value="MULTI">Nhiều đáp án</option>
+            <option value="FILL">Điền đáp án ngắn</option>
+          </select>
+        </Field>
+        <Field label="Thời gian trả lời">
+          <select className="select" value={seconds} onChange={(e) => setSeconds(Number(e.target.value))}>
+            {[10, 20, 30, 45, 60, 90].map((s) => (
+              <option key={s} value={s}>
+                {s} giây
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      <div className="stack mt">
+        <Field label="Nội dung câu hỏi">
+          <textarea className="textarea" style={{ minHeight: 60 }} value={content} onChange={(e) => setContent(e.target.value)} />
+        </Field>
+        {type === "FILL" ? (
+          <Field label="Đáp án đúng" hint="Ngăn cách các đáp án chấp nhận bằng dấu phẩy, ví dụ: 404, 404 Not Found">
+            <input className="input" value={accepted} onChange={(e) => setAccepted(e.target.value)} />
+          </Field>
+        ) : (
+          options.map((o, i) => (
+            <div key={i} className="row">
+              <input
+                type={type === "MCQ" ? "radio" : "checkbox"}
+                name="live-correct"
+                style={{ accentColor: "var(--red)" }}
+                checked={correct.includes(String(i))}
+                onChange={() =>
+                  setCorrect((c) => (type === "MCQ" ? [String(i)] : c.includes(String(i)) ? c.filter((x) => x !== String(i)) : [...c, String(i)]))
+                }
+                aria-label={`Đáp án đúng ${letters[i]}`}
+              />
+              <span className="strong">{letters[i]}</span>
+              <input
+                className="input"
+                value={o}
+                onChange={(e) => {
+                  const next = [...options];
+                  next[i] = e.target.value;
+                  setOptions(next);
+                }}
+              />
+            </div>
+          ))
+        )}
+        <Field label="Giải thích (hiện cho sinh viên sau khi hết giờ)">
+          <input className="input" value={explanation} onChange={(e) => setExplanation(e.target.value)} />
+        </Field>
+      </div>
+      <div className="row mt" style={{ justifyContent: "flex-end" }}>
+        <button className="btn" onClick={onCancel}>
+          Hủy
+        </button>
+        <button
+          className="btn primary"
+          disabled={!valid}
+          onClick={() =>
+            onSave({
+              type,
+              content: content.trim(),
+              options: type === "FILL" ? [] : options.map((o) => o.trim()).filter(Boolean),
+              correct: type === "FILL" ? accepted.split(",").map((a) => a.trim()).filter(Boolean) : correct,
+              explanation: explanation || undefined,
+              seconds,
+            })
+          }
+        >
+          Thêm vào phiên
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Phòng chờ với mã tham gia, QR và điều khiển phiên đang diễn ra (mục 3.7 bước 5 – 9, Hình 39 – 40). */
+export function DieuKhienPhien() {
+  const { id = "" } = useParams();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [view, setView] = useState<LiveHostView>();
+  const [error, setError] = useState<string>();
+  const [qr, setQr] = useState<string>();
+  const [now, setNow] = useState(Date.now());
+  const fetchedAt = useRef(Date.now());
+  const { run, busy } = useAction();
+
+  useEffect(() => {
+    let alive = true;
+    const tick = () =>
+      liveApi
+        .host(id)
+        .then((v) => {
+          if (!alive) return;
+          fetchedAt.current = Date.now();
+          setView(v);
+        })
+        .catch((e: Error) => alive && setError(e.message));
+    tick();
+    const poll = setInterval(tick, 1500);
+    const clock = setInterval(() => setNow(Date.now()), 250);
+    return () => {
+      alive = false;
+      clearInterval(poll);
+      clearInterval(clock);
+    };
+  }, [id]);
+  const code = view?.session.code;
+  useEffect(() => {
+    if (code) QRCode.toDataURL(`${window.location.origin}/sinh-vien/lop-truc-tiep?ma=${code}`, { margin: 1, width: 180 }).then(setQr);
+  }, [code]);
+  useEffect(() => {
+    if (view?.state.phase === "ENDED") navigate(`/giang-vien/lop-truc-tiep/${id}/ket-qua`, { replace: true });
+  }, [view?.state.phase, id, navigate]);
+
+  if (!view) return <Loading error={error} />;
+  const { session, state } = view;
+  const remaining = Math.max(0, state.remainingMs - (now - fetchedAt.current));
+  const q = state.index >= 0 ? view.questions[state.index] : undefined;
+  const stats = view.current;
+
+  return (
+    <>
+      <div className="crumbs">
+        <Link to="/giang-vien/lop-truc-tiep">Hỏi trên lớp</Link> <ChevronRight size={13} /> Phiên {spaced(session.code)}
+      </div>
+      <div className="page-head">
+        <div>
+          <div className="row">
+            <div className="title-red">Phiên {spaced(session.code)}</div>
+            <StatusBadge status={session.status} />
+          </div>
+          <p>
+            {session.lessonTitle} · {session.courseCode} · {date(session.date)}
+          </p>
+        </div>
+        {session.status === "WAITING" ? (
+          <button className="btn primary" disabled={busy} onClick={() => run(async () => setView(await liveApi.start(id)))}>
+            <Play size={15} /> Bắt đầu phiên
+          </button>
+        ) : (
+          <button className="btn danger" disabled={busy} onClick={() => run(async () => setView(await liveApi.end(id)), "Phiên đã kết thúc")}>
+            <Square size={15} /> Kết thúc phiên
+          </button>
+        )}
+      </div>
+
+      {state.phase === "WAITING" && (
+        <div className="grid-2" style={{ gridTemplateColumns: "1.3fr 1fr" }}>
+          <div className="card row" style={{ alignItems: "center", gap: 24 }}>
+            <div className="grow">
+              <div className="muted">Mã tham gia</div>
+              <div className="big-code">{spaced(session.code)}</div>
+              <p className="small muted">Sinh viên mở mục "Lớp học trực tiếp" và nhập mã này để vào phiên.</p>
+              <button
+                className="btn sm mt-s"
+                onClick={() => navigator.clipboard?.writeText(session.code).then(() => toast("Đã sao chép mã"))}
+              >
+                <Copy size={14} /> Sao chép mã
+              </button>
+            </div>
+            {qr && (
+              <div style={{ textAlign: "center" }}>
+                <img src={qr} alt="Mã QR tham gia phiên" width={150} height={150} />
+                <div className="small muted">Quét để vào phiên</div>
+              </div>
+            )}
+          </div>
+          <div className="card">
+            <div className="row between mb">
+              <div>
+                <span className="title-red">{view.participants.length}</span>
+                <span className="muted"> / {session.enrolled} sinh viên đã vào</span>
+              </div>
+              <span className="badge dot green">Cập nhật trực tiếp</span>
+            </div>
+            <div className="name-chips">
+              {view.participants.map((n) => (
+                <span key={n}>{n}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {state.phase === "COUNTDOWN" && (
+        <div className="card" style={{ textAlign: "center" }}>
+          <p className="muted">Phiên bắt đầu sau</p>
+          <div className="countdown">{Math.max(1, Math.ceil(remaining / 1000))}</div>
+        </div>
+      )}
+
+      {(state.phase === "QUESTION" || state.phase === "REVEAL" || state.phase === "FINISHED") && q && (
+        <div className="grid-2" style={{ gridTemplateColumns: "1.6fr 1fr", alignItems: "start" }}>
+          <div className="card">
+            <div className="row between">
+              <span className="badge">
+                Câu {state.index + 1} / {state.total}
+              </span>
+              {state.phase === "QUESTION" ? (
+                <span className={`timer ${remaining < 5000 ? "red" : ""}`}>
+                  <Clock size={16} /> {Math.ceil(remaining / 1000)} giây
+                </span>
+              ) : (
+                <span className="badge red">{state.phase === "FINISHED" ? "Đã hết câu hỏi" : "Hết giờ"}</span>
+              )}
+            </div>
+            <h2 className="mt">{q.content}</h2>
+            {q.type === "FILL" ? (
+              <div className="stack mt">
+                <div className={`bar-row`}>
+                  <div className="bar correct">
+                    <span style={{ width: `${pct(stats?.optionCounts[0], stats?.answered)}%` }} />
+                    <em>Đúng ({q.correct.join(" / ")})</em>
+                  </div>
+                  <span className="small">
+                    {stats?.optionCounts[0] ?? 0} sinh viên · {pct(stats?.optionCounts[0], stats?.answered)}%
+                  </span>
+                </div>
+                <div className="bar-row">
+                  <div className="bar">
+                    <span style={{ width: `${pct(stats?.optionCounts[1], stats?.answered)}%` }} />
+                    <em>Sai</em>
+                  </div>
+                  <span className="small">{stats?.optionCounts[1] ?? 0} sinh viên</span>
+                </div>
+              </div>
+            ) : (
+              (q.options ?? []).map((o, i) => {
+                const reveal = state.phase !== "QUESTION";
+                const right = q.correct.includes(String(i));
+                return (
+                  <div key={i} className="bar-row">
+                    <div className={`bar ${reveal && right ? "correct" : ""}`}>
+                      <span style={{ width: `${pct(stats?.optionCounts[i], stats?.answered)}%` }} />
+                      <em>
+                        {letters[i]}. {o} {reveal && right ? "✓" : ""}
+                      </em>
+                    </div>
+                    <span className="small">
+                      {stats?.optionCounts[i] ?? 0} sinh viên · {pct(stats?.optionCounts[i], stats?.answered)}%
+                    </span>
+                  </div>
+                );
+              })
+            )}
+            <div className="row between mt">
+              <span className="muted">
+                Đã trả lời {stats?.answered ?? 0} / {stats?.participants ?? view.participants.length}
+              </span>
+              {state.phase !== "QUESTION" && stats && (
+                <span className="strong">Tỉ lệ trả lời đúng {pct(stats.correctCount, stats.participants)}%</span>
+              )}
+            </div>
+            {state.phase !== "QUESTION" && q.explanation && <div className="notice mt">Giải thích: {q.explanation}</div>}
+          </div>
+          <div className="card">
+            <h3 className="mb">Bảng xếp hạng</h3>
+            <ol className="rank-list">
+              {view.leaderboard.slice(0, 10).map((r) => (
+                <li key={r.studentId}>
+                  <span className="pos">{r.rank}</span>
+                  <span className="grow">{r.name}</span>
+                  <span className="strong">{r.score.toLocaleString("vi-VN")}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      )}
+
+      {state.phase === "WAITING" && (
+        <>
+          <div className="section-title">
+            <h2>Câu hỏi của phiên</h2>
+            <span className="badge">
+              {view.questions.length} câu · {duration(view.totalSeconds)}
+            </span>
+          </div>
+          <div className="card flat">
+            {view.questions.map((item) => (
+              <div key={item.id} className="list-item">
+                <span className="strong">{item.number}</span>
+                <div className="grow">
+                  <div>{item.content}</div>
+                  <div className="small muted">
+                    {TYPE_LABEL[item.type]} · Đáp án:{" "}
+                    {item.type === "FILL" ? item.correct.join(", ") : item.correct.map((c) => item.options?.[Number(c)]).join(", ")}
+                  </div>
+                </div>
+                <span className="badge">
+                  <Clock size={12} /> {item.seconds} giây
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+const pct = (part?: number, total?: number) => (!total ? 0 : Math.round(((part ?? 0) * 100) / total));
+
+/** Kết quả phiên: tổng quan và từng câu, xuất kết quả (mục 3.7 bước 10 – 11, Hình 41). */
+export function KetQuaPhien() {
+  const { id = "" } = useParams();
+  const { data, error } = useLoad(() => liveApi.results(id), [id]);
+  const [tab, setTab] = useState<"overview" | "questions">("overview");
+  if (!data) return <Loading error={error} />;
+  const exportExcel = () =>
+    download(
+      `ket-qua-phien-${data.session.code}.xlsx`,
+      "Kết quả",
+      ["Hạng", "Mã sinh viên", "Họ và tên", "Số câu đúng", "Tổng điểm"],
+      data.ranking.map((r) => [r.rank, r.studentId, r.name, r.correct, r.score]),
+    );
+  return (
+    <>
+      <div className="crumbs">
+        <Link to="/giang-vien/lop-truc-tiep">Hỏi trên lớp</Link> <ChevronRight size={13} /> Kết quả phiên {spaced(data.session.code)}
+      </div>
+      <div className="page-head">
+        <div>
+          <div className="title-red">{data.session.title}</div>
+          <p>
+            {data.session.lessonTitle} · {data.session.courseCode} · {date(data.session.date)} {time(data.session.date)}
+          </p>
+        </div>
+        <button className="btn" onClick={exportExcel}>
+          <Download size={15} /> Xuất kết quả
+        </button>
+      </div>
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { key: "overview", label: "Tổng quan" },
+          { key: "questions", label: `Câu hỏi (${data.questionCount})` },
+        ]}
+      />
+      {tab === "overview" ? (
+        <>
+          <div className="grid-4">
+            <div className="card stat">
+              <span className="label">Sinh viên tham gia</span>
+              <span className="value">
+                {data.participants} / {data.enrolled}
+              </span>
+              <span className="small muted">{pct(data.participants, data.enrolled)}% sĩ số</span>
+            </div>
+            <div className="card stat">
+              <span className="label">Tỉ lệ trả lời đúng</span>
+              <span className="value">{data.correctRate}%</span>
+            </div>
+            <div className="card stat">
+              <span className="label">Thời lượng phiên</span>
+              <span className="value">{duration(data.durationSeconds)}</span>
+            </div>
+            <div className="card stat">
+              <span className="label">Số câu hỏi</span>
+              <span className="value">{data.questionCount}</span>
+            </div>
+          </div>
+          <div className="card mt">
+            <h3 className="mb">Top 5 sinh viên</h3>
+            <ol className="rank-list">
+              {data.ranking.slice(0, 5).map((r) => (
+                <li key={r.studentId}>
+                  <span className="pos">{r.rank}</span>
+                  <span className="grow">
+                    {r.name} <span className="small muted">{r.studentId}</span>
+                  </span>
+                  <span className="muted small">{r.correct} câu đúng</span>
+                  <span className="strong">{r.score.toLocaleString("vi-VN")}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </>
+      ) : (
+        <div className="stack">
+          {data.questions.map((q) => (
+            <div className="card" key={q.number}>
+              <div className="row between">
+                <span className="muted">
+                  Câu {q.number} · {TYPE_LABEL[q.type]}
+                </span>
+                <div className="row">
+                  {q.mostWrong && <span className="badge red">Sai nhiều nhất</span>}
+                  <span className="badge green">Đúng {q.correctRate}%</span>
+                  <span className="badge">TB {num(q.averageSeconds, 1)} giây</span>
+                </div>
+              </div>
+              <h3 className="mt-s">{q.content}</h3>
+              {q.type === "FILL" ? (
+                <p className="small mt-s">
+                  Đáp án: {q.correct.join(" / ")} · Đúng {q.distribution[0] ?? 0} · Sai {q.distribution[1] ?? 0}
+                </p>
+              ) : (
+                (q.options ?? []).map((o, i) => (
+                  <div key={i} className="bar-row">
+                    <div className={`bar ${q.correct.includes(String(i)) ? "correct" : ""}`}>
+                      <span style={{ width: `${pct(q.distribution[i], data.participants)}%` }} />
+                      <em>
+                        {letters[i]}. {o}
+                      </em>
+                    </div>
+                    <span className="small">{q.distribution[i] ?? 0} sinh viên</span>
+                  </div>
+                ))
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}

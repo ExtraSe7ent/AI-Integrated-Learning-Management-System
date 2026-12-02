@@ -1,14 +1,12 @@
 package vn.edu.vju.lms.entity;
 
-import jakarta.persistence.Convert;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import java.util.List;
+import java.time.Instant;
 import lombok.Getter;
 import lombok.Setter;
-import vn.edu.vju.lms.common.jpa.JsonConverters;
 
 @Entity
 @Table(name = "lessons")
@@ -17,34 +15,50 @@ import vn.edu.vju.lms.common.jpa.JsonConverters;
 public class Lesson {
 
     @Id
-    @Column(length = 100)
+    @Column(length = 64)
     private String id;
 
-    private String classId;
+    @Column(length = 64)
+    private String courseId;
 
     private String title;
 
-    @Column(name = "sort_order")
-    private Integer order;
+    private int position;
 
-    private Boolean published;
+    @Column(length = 20)
+    private String status;
 
-    private Boolean activity;
+    private Instant createdAt;
 
-    @Convert(converter = JsonConverters.StringList.class)
-    @Column(columnDefinition = "TEXT")
-    private List<String> slides;
+    private Instant updatedAt;
 
-    @Column(length = 500)
-    private String video;
+    private Instant publishedAt;
 
-    /** Week of the term the lesson is taught in (1–20). */
-    private Integer week;
+    private String slideFileName;
 
-    /** Lecture PDF uploaded for this lesson (a Material of the lesson's class) and its file name. */
-    @Column(length = 100)
-    private String materialId;
+    private String slidePath;
 
-    @Column(length = 255)
-    private String pdfName;
+    private Integer slidePages;
+
+    private Long slideSize;
+
+    private String pendingSlideFileName;
+
+    private String pendingSlidePath;
+
+    private Integer pendingSlidePages;
+
+    private Long pendingSlideSize;
+
+    private Instant preOpenAt;
+
+    private Instant preCloseAt;
+
+    private Instant postOpenAt;
+
+    private Instant postCloseAt;
+
+    private String postTitle;
+
+    private Integer postDurationMinutes;
 }

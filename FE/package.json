@@ -1,36 +1,35 @@
 {
   "name": "vju-learning-frontend",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "test": "vitest run src",
-    "test:e2e": "playwright test",
     "format": "prettier --write src"
   },
   "dependencies": {
-    "@fontsource/be-vietnam-pro": "latest",
-    "react": "latest",
-    "react-dom": "latest",
-    "react-router-dom": "latest",
-    "lucide-react": "latest",
-    "exceljs": "latest",
-    "qrcode": "latest"
+    "@fontsource/be-vietnam-pro": "5.1.1",
+    "exceljs": "4.4.0",
+    "lucide-react": "0.468.0",
+    "pdfjs-dist": "4.10.38",
+    "qrcode": "1.5.4",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-router-dom": "6.28.0"
   },
   "devDependencies": {
-    "@types/node": "latest",
-    "@types/react": "latest",
-    "@types/react-dom": "latest",
-    "@types/qrcode": "latest",
-    "@vitejs/plugin-react": "latest",
-    "typescript": "latest",
-    "vite": "latest",
-    "vitest": "latest",
-    "@playwright/test": "latest",
-    "prettier": "latest"
+    "@types/node": "22.10.2",
+    "@types/qrcode": "1.5.5",
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "@vitejs/plugin-react": "4.3.4",
+    "prettier": "3.4.2",
+    "typescript": "5.7.2",
+    "vite": "5.4.11",
+    "vitest": "2.1.8"
   },
   "overrides": {
     "exceljs": {

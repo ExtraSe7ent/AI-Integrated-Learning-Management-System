@@ -1,4 +1,4 @@
-# PostgreSQL. LMS_JWT_SECRET, LMS_AES_PASSPHRASE and LMS_AES_SALT must come from the environment.
+# PostgreSQL. LMS_JWT_SECRET phải lấy từ biến môi trường.
 spring:
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:edumanager_db}${DB_PARAMS:}

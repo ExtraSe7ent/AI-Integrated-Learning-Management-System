@@ -11,14 +11,13 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class OpenApiConfig {
 
-    private static final String BEARER = "bearerAuth";
-
     @Bean
     public OpenAPI lmsOpenApi() {
         return new OpenAPI()
-                .info(new Info().title("VJU Learning API").version("1.0.0"))
-                .addSecurityItem(new SecurityRequirement().addList(BEARER))
-                .components(new Components().addSecuritySchemes(BEARER,
-                        new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")));
+                .info(new Info().title("VJU Learning API")
+                        .description("Hệ thống Lớp học Đảo ngược kết hợp Trợ giảng AI").version("2.0.0"))
+                .components(new Components().addSecuritySchemes("bearer",
+                        new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")))
+                .addSecurityItem(new SecurityRequirement().addList("bearer"));
     }
 }

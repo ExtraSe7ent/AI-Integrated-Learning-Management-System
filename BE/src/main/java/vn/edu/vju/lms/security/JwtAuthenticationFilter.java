@@ -34,9 +34,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     .filter(UserAccount::isActive);
             if (user.isPresent()) {
                 UserPrincipal principal = new UserPrincipal(user.get().getId(), user.get().getRole(), user.get().isMustChange());
-                // A forced password change is enforced here, not only by the frontend route guard.
+                // First login or an admin reset: nothing but the auth endpoints until a new password is saved (mục 1.2).
                 if (principal.mustChange() && !request.getRequestURI().startsWith("/api/auth/")) {
-                    response.sendError(HttpServletResponse.SC_FORBIDDEN, "Cần đổi mật khẩu trước khi tiếp tục.");
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN, "Cần đặt mật khẩu mới trước khi tiếp tục.");
                     return;
                 }
                 SecurityContextHolder.getContext().setAuthentication(
