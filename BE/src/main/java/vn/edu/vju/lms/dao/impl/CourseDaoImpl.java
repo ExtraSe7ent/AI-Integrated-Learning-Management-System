@@ -1,6 +1,7 @@
 package vn.edu.vju.lms.dao.impl;
 
-import java.util.Map;
+import java.util.Collection;
+import java.util.List;
 import org.springframework.stereotype.Repository;
 import vn.edu.vju.lms.common.dao.HibernateGenericDao;
 import vn.edu.vju.lms.dao.ICourseDao;
@@ -14,8 +15,22 @@ public class CourseDaoImpl extends HibernateGenericDao<String, Course> implement
     }
 
     @Override
-    public boolean existsOtherWithCode(String id, String code) {
-        return single("SELECT c FROM Course c WHERE LOWER(c.code) = LOWER(:code) AND c.id <> :id",
-                Map.of("code", code, "id", id)).isPresent();
+    public List<Course> findByLecturer(String value) {
+        return where("lecturerId", value, "e.code");
+    }
+
+    @Override
+    public List<Course> findByLeader(String value) {
+        return where("leaderId", value, "e.code");
+    }
+
+    @Override
+    public List<Course> findBySemester(String value) {
+        return where("semester", value, "e.code");
+    }
+
+    @Override
+    public List<Course> findByIds(Collection<String> values) {
+        return whereIn("id", values);
     }
 }

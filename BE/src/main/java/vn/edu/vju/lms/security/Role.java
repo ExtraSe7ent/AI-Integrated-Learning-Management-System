@@ -6,16 +6,18 @@ import java.util.Arrays;
 
 /** The API speaks the frontend's role codes; Spring Security sees the ROLE_* authority. */
 public enum Role {
-    STUDENT("sinh-vien"),
-    LECTURER("giang-vien"),
-    DEAN("truong-khoa"),
-    COURSE_LEADER("truong-nhom-hp"),
-    ADMIN("admin");
+    STUDENT("sinh-vien", "Sinh viên"),
+    LECTURER("giang-vien", "Giảng viên"),
+    COURSE_LEADER("truong-nhom-hp", "Trưởng nhóm HP"),
+    DEAN("truong-khoa", "Trưởng khoa"),
+    ADMIN("admin", "Admin");
 
     private final String code;
+    private final String label;
 
-    Role(String code) {
+    Role(String code, String label) {
         this.code = code;
+        this.label = label;
     }
 
     @JsonValue
@@ -23,18 +25,18 @@ public enum Role {
         return code;
     }
 
-    public String authority() {
-        return "ROLE_" + name();
+    public String label() {
+        return label;
     }
 
-    public boolean teaches() {
-        return this != STUDENT;
+    public String authority() {
+        return "ROLE_" + name();
     }
 
     @JsonCreator
     public static Role fromCode(String code) {
         return Arrays.stream(values())
-                .filter(role -> role.code.equals(code))
+                .filter(role -> role.code.equals(code) || role.name().equals(code))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Vai trò không hợp lệ: " + code));
     }

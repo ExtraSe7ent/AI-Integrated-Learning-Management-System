@@ -1,4 +1,4 @@
-# Backend Spring Boot (Java 21). Build context: thư mục BE.
+# Backend Spring Boot (Java 17+). Build context: thư mục BE.
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /app
 COPY .mvn .mvn

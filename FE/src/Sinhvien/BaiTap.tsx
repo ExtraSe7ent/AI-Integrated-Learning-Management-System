@@ -1,608 +1,618 @@
-import { useState, useEffect, useRef } from "react";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import {
-  ArrowRight,
-  ClipboardList,
-  Clock3,
-  FileText,
-  CheckCircle2,
-  AlertCircle,
-  RotateCcw,
-} from "lucide-react";
-import {
-  PageHeader,
-  Panel,
-  Badge,
-  Button,
-  Field,
-  Dialog,
-  Journey,
-  Empty,
-} from "../shared/UI";
-import { CourseContext } from "../shared/CourseComponents";
-import {
-  assessmentFor,
-  beginAssessment,
-  examOf,
-  examTotal,
-  isAnswerCorrect,
-  pointsFor,
-  shownAnswer,
-  submitAssessment,
-  typeLabel,
-  updateAssessment,
-} from "../data/assessment";
-import type { Assignment } from "../data/fixtures";
-import { explainMistake } from "../api/studyAi";
-import type { MistakeExplanation } from "../api/studyAi";
-import { useDemo } from "../data/DemoProvider";
-export function BaiTap() {
-  const { data, saveData, notify } = useDemo();
-  const [starting, setStarting] = useState<string|null>(null);
-  const navigate = useNavigate();
-  const [filter, setFilter] = useState("all");
-  const items = data.assignments.filter((a) => a.published);
-  async function start(a: Assignment) {
-    if(starting) return;
-    setStarting(a.id);
-    try {if (!await saveData(d => beginAssessment(d,a.id))) return;} catch(e) {notify((e as Error).message);return;} finally {setStarting(null);}
-    navigate("/sinh-vien/lam-bai?bai=" + a.id);
-  }
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Award, CheckCircle2, Clock, Lock, MessageSquareWarning, RefreshCw, Save } from "lucide-react";
+import { studentApi } from "../api/endpoints";
+import type { Answers, AppealView, AttemptView, PostClassView, PreClassView, StudentQuestion } from "../api/types";
+import { QuestionInput, ReviewItem, answered } from "../shared/Quiz";
+import { Field, Loading, Modal, useAction, useLoad } from "../shared/UI";
+import { clock, dateTime, due, num } from "../shared/format";
+
+/** Câu hỏi đang làm, dãy số câu và nút Câu trước / Câu sau dùng chung cho hai loại bài tập. */
+function Runner({
+  questions,
+  answers,
+  onAnswer,
+  index,
+  setIndex,
+  onFinish,
+  finishLabel,
+  disabled,
+}: {
+  questions: StudentQuestion[];
+  answers: Answers;
+  onAnswer: (id: string, value: string[]) => void;
+  index: number;
+  setIndex: (i: number) => void;
+  onFinish: () => void;
+  finishLabel: string;
+  disabled?: boolean;
+}) {
+  const q = questions[index];
+  if (!q) return null;
   return (
-    <>
-      <PageHeader
-        title="Bài tập"
-        description="Theo dõi bài tập tính điểm và kết quả của bạn."
-      />
-      <CourseContext />
-      <Journey active={2} />
-      <div className="toolbar">
-        <div className="tabs">
-          {[
-            ["all", "Tất cả"],
-            ["todo", "Chưa hoàn thành"],
-            ["done", "Đã nộp"],
-          ].map(([v, t]) => (
+    <div className="quiz-body">
+      <div className="row between mb">
+        <span className="muted">
+          Câu hỏi {index + 1} / {questions.length} · {num(q.points)} điểm
+        </span>
+        <div className="qnums">
+          {questions.map((item, i) => (
             <button
-              key={v}
-              className={filter === v ? "selected" : ""}
-              onClick={() => setFilter(v)}
+              key={item.id}
+              className={`qnum ${i === index ? "current" : answered(answers[item.id]) ? "answered" : ""}`}
+              onClick={() => setIndex(i)}
+              aria-label={`Câu ${i + 1}`}
             >
-              {t}
+              {i + 1}
             </button>
           ))}
         </div>
-        <Badge tone="red">Tính điểm</Badge>
       </div>
-      {items
-        .filter(
-          (a) =>
-            filter === "all" ||
-            (filter === "done"
-              ? Boolean(assessmentFor(data, a.id).result)
-              : !assessmentFor(data, a.id).result),
-        )
-        .map((a) => {
-          const record = assessmentFor(data, a.id);
-          return (
-            <Panel key={a.id} className="assignment-card">
-              <div className="assignment-title">
-                <span className="task-icon">
-                  <ClipboardList size={25} />
-                </span>
-                <div>
-                  <div className="inline-meta">
-                    <Badge tone={record.result ? "green" : "amber"}>
-                      {record.result ? "Đã nộp" : "Chưa hoàn thành"}
-                    </Badge>
-                  </div>
-                  <h2>{a.title}</h2>
-                </div>
-              </div>
-              <div className="assignment-facts">
-                <span>
-                  <Clock3 size={16} />
-                  {a.minutes} phút
-                </span>
-                <span>
-                  <FileText size={16} />
-                  {examOf(a).length} câu hỏi · {examTotal(examOf(a))} điểm
-                </span>
-                <span>
-                  <RotateCcw size={16} />
-                  {record.result ? "Đã nộp lượt tính điểm" : "1 lượt tính điểm"} · {record.practiceResults?.length??0} lượt luyện tập
-                </span>
-              </div>
-              <div className="assignment-bottom">
-                <small>
-                  Đóng lúc {new Date(a.closes).toLocaleString("vi-VN")}
-                </small>
-                <div className="row-actions">
-                {record.result && <Link className="button secondary" to={`/sinh-vien/ket-qua?bai=${a.id}`}>Xem kết quả<ArrowRight size={16}/></Link>}
-                <Button disabled={Boolean(starting)||(!record.result&&(Date.now()<Date.parse(a.opens)||Date.now()>=Date.parse(a.closes)))||Boolean(record.result&&!a.answersReleased)} onClick={()=>start(a)}>
-                  {starting===a.id?"Đang mở bài…":record.draft?"Tiếp tục làm bài":record.result?"Luyện tập lại · Không tính điểm":"Bắt đầu lượt tính điểm"}<ArrowRight size={16}/>
-                </Button>
-                {record.result&&!a.answersReleased&&<small>Chờ cả lớp nộp bài hoặc giảng viên công bố đáp án.</small>}
+      <h3>{q.content}</h3>
+      <QuestionInput question={q} value={answers[q.id] ?? []} onChange={(v) => onAnswer(q.id, v)} disabled={disabled} />
+      <div className="row between mt">
+        <button className="btn" disabled={index === 0} onClick={() => setIndex(index - 1)}>
+          Câu trước
+        </button>
+        {index < questions.length - 1 ? (
+          <button className="btn" onClick={() => setIndex(index + 1)}>
+            Câu sau
+          </button>
+        ) : (
+          <button className="btn primary" disabled={disabled} onClick={onFinish}>
+            {finishLabel}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
-                </div>
-              </div>
-            </Panel>
-          );
-        })}
-      {!items.filter(
-        (a) =>
-          filter === "all" ||
-          (filter === "done"
-            ? Boolean(assessmentFor(data, a.id).result)
-            : !assessmentFor(data, a.id).result),
-      ).length && (
-        <Empty
-          title="Không có bài tập trong mục này"
-          description="Chọn Tất cả để xem các bài đã công bố."
-        />
-      )}
-      <div className="info-line">
-        <AlertCircle size={17} />
-        Luyện tập không tính điểm được tách riêng trong mục Luyện tập.
+/** Saves answers a moment after the last change ("Đã lưu tự động"). */
+function useAutosave(save: (answers: Answers) => Promise<unknown>) {
+  const timer = useRef<number>();
+  const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
+  const schedule = useCallback(
+    (answers: Answers) => {
+      window.clearTimeout(timer.current);
+      setState("saving");
+      timer.current = window.setTimeout(() => {
+        save(answers)
+          .then(() => setState("saved"))
+          .catch(() => setState("idle"));
+      }, 700);
+    },
+    [save],
+  );
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return { schedule, state };
+}
+
+/* ================================================================== Bài tập trước lớp (mục 2.4, Hình 13) */
+
+export function PreClass({ lessonId, onChanged }: { lessonId: string; onChanged: () => void }) {
+  const { data, setData, error } = useLoad(() => studentApi.preClass(lessonId), [lessonId]);
+  const [answers, setAnswers] = useState<Answers>({});
+  const [index, setIndex] = useState(0);
+  const { run, busy } = useAction();
+  const save = useCallback((a: Answers) => studentApi.savePre(lessonId, a), [lessonId]);
+  const autosave = useAutosave(save);
+  useEffect(() => {
+    if (data) setAnswers(data.answers ?? {});
+  }, [data]);
+  if (!data) return <Loading error={error} />;
+  const count = data.questions.filter((q) => answered(answers[q.id])).length;
+
+  const head = (
+    <div className="quiz-head">
+      <div>
+        <div className="strong">Bài tập trước lớp</div>
+        <div className="small muted">{data.title}</div>
       </div>
-    </>
+      <div className="row">
+        {!data.submitted && data.open && (
+          <span className="badge">
+            Đã trả lời {count}/{data.questions.length}
+          </span>
+        )}
+        {data.dueAt && (
+          <span className="row small muted">
+            <Clock size={14} /> Hạn {due(data.dueAt)}
+          </span>
+        )}
+      </div>
+    </div>
   );
-}
-export function LamBai() {
-  const { data } = useDemo();
-  const [params] = useSearchParams();
-  const a = data.assignments.find((x) => x.id === params.get("bai"));
-  if (!a) return <NoAssignment />;
-  return <Exam key={a.id} a={a} />;
-}
-function NoAssignment() {
+
+  if (data.submitted) return <PreDone data={data} head={head} />;
+  if (!data.open)
+    return (
+      <div className="card flat">
+        {head}
+        <div className="empty">
+          <Lock size={32} />
+          <h3>{data.lockReason}</h3>
+        </div>
+      </div>
+    );
   return (
-    <Empty
-      title="Không tìm thấy bài tập"
-      description="Bài tập không tồn tại hoặc tài khoản của bạn không có quyền truy cập."
-      action={
-        <Link className="button secondary" to="/sinh-vien/bai-tap">
-          Về danh sách bài tập
-        </Link>
-      }
-    />
+    <div className="card flat">
+      {head}
+      <Runner
+        questions={data.questions}
+        answers={answers}
+        index={index}
+        setIndex={setIndex}
+        onAnswer={(id, value) => {
+          const next = { ...answers, [id]: value };
+          setAnswers(next);
+          autosave.schedule(next);
+        }}
+        finishLabel="Nộp bài"
+        disabled={busy}
+        onFinish={async () => {
+          await save(answers).catch(() => undefined);
+          const result = await run(() => studentApi.submitPre(lessonId), "Đã nộp bài tập trước lớp");
+          if (result) {
+            setData(result);
+            onChanged();
+          }
+        }}
+      />
+    </div>
   );
 }
-function Exam({ a }: { a: Assignment }) {
-  const { data, setData, saveData, notify } = useDemo();
-  const navigate = useNavigate();
-  const questions = examOf(a);
-  const practicing = Boolean(assessmentFor(data,a.id).result && a.answersReleased);
-  const record = assessmentFor(data, a.id);
-  const [answers, setAnswers] = useState<string[]>(
-    record.draft?.answers.length
-      ? record.draft.answers
-      : questions.map(() => ""),
+
+function PreDone({ data, head }: { data: PreClassView; head: React.ReactNode }) {
+  return (
+    <div className="card flat">
+      {head}
+      <div className="empty">
+        <CheckCircle2 size={36} style={{ color: "var(--green)" }} />
+        <h3>
+          {data.questions.length} câu hỏi · Đã hoàn thành
+        </h3>
+        <p>
+          Nộp lúc {dateTime(data.submittedAt)} · Kết quả {num(data.score)} / {num(data.maxScore)}
+        </p>
+      </div>
+    </div>
   );
-  const deadline = record.draft?.deadline || 0;
-  const [remaining, setRemaining] = useState(
-    Math.max(0, Math.ceil((deadline - Date.now()) / 1000)),
+}
+
+/* ================================================================== Bài tập sau lớp (mục 2.5 – 2.7) */
+
+type Mode = { kind: "intro" } | { kind: "attempt"; id: string } | { kind: "summary"; justSubmitted?: AttemptView } | { kind: "detail"; id: string };
+
+export function PostClass({ lessonId, onChanged }: { lessonId: string; onChanged: () => void }) {
+  const { data, error, reload } = useLoad(() => studentApi.postClass(lessonId), [lessonId]);
+  const [mode, setMode] = useState<Mode>();
+  const { run, busy } = useAction();
+  useEffect(() => {
+    if (data && !mode) setMode(data.attempts.length > 0 && !data.inProgress ? { kind: "summary" } : { kind: "intro" });
+  }, [data, mode]);
+  useEffect(() => setMode(undefined), [lessonId]);
+  if (!data || !mode) return <Loading error={error} />;
+
+  const start = async () => {
+    const attempt = await run(() => studentApi.startPost(lessonId));
+    if (attempt) setMode({ kind: "attempt", id: attempt.id });
+  };
+  const finished = (attempt: AttemptView) => {
+    reload();
+    onChanged();
+    setMode({ kind: "summary", justSubmitted: attempt });
+  };
+
+  if (mode.kind === "attempt") return <AttemptRunner id={mode.id} title={data.title} onDone={finished} />;
+  if (mode.kind === "detail") return <AttemptDetail id={mode.id} onBack={() => setMode({ kind: "summary" })} />;
+  if (mode.kind === "summary")
+    return (
+      <Summary
+        data={data}
+        justSubmitted={mode.justSubmitted}
+        busy={busy}
+        onRetry={start}
+        onDetail={(id) => setMode({ kind: "detail", id })}
+        onChanged={reload}
+      />
+    );
+  return <Intro data={data} busy={busy} onStart={start} />;
+}
+
+/** Trang giới thiệu bài tập sau lớp (Hình 14). */
+function Intro({ data, busy, onStart }: { data: PostClassView; busy: boolean; onStart: () => void }) {
+  return (
+    <div className="card flat">
+      <div className="quiz-head">
+        <span className="strong">Bài tập sau lớp</span>
+      </div>
+      <div className="quiz-body">
+        <h2 className="title-red">{data.title}</h2>
+        <div className="grid-4 mt">
+          <div className="stat">
+            <span className="label">Thời lượng</span>
+            <span className="strong">{data.durationMinutes} phút</span>
+          </div>
+          <div className="stat">
+            <span className="label">Số câu · Điểm</span>
+            <span className="strong">
+              {data.questionCount} câu · {num(data.totalPoints)} điểm
+            </span>
+          </div>
+          <div className="stat">
+            <span className="label">Số lượt làm</span>
+            <span className="strong">Không giới hạn</span>
+          </div>
+          <div className="stat">
+            <span className="label">Đóng lúc</span>
+            <span className="strong">{data.closeAt ? dateTime(data.closeAt) : "Không giới hạn"}</span>
+          </div>
+        </div>
+        <h3 className="mt">Lưu ý trước khi làm</h3>
+        <ul className="muted" style={{ paddingLeft: 18, lineHeight: 1.9 }}>
+          <li>Đồng hồ đếm ngược từ khi bấm "Bắt đầu làm bài"; hết giờ hệ thống tự nộp bài.</li>
+          <li>Đáp án được lưu tự động.</li>
+          <li>Được làm lại nhiều lần nhưng chỉ lượt đầu tiên tính điểm.</li>
+          <li>Câu chưa trả lời khi hết giờ bị 0 điểm.</li>
+          <li>Phần tự luận do AI chấm nháp, giảng viên duyệt trước khi công bố.</li>
+        </ul>
+        {data.lockReason ? (
+          <div className="notice mt">
+            <Lock size={16} /> {data.lockReason}
+          </div>
+        ) : (
+          <button className="btn primary mt" disabled={busy} onClick={onStart}>
+            {data.inProgress ? `Tiếp tục làm bài · Lượt ${data.inProgress.number}` : "Bắt đầu làm bài"}
+          </button>
+        )}
+      </div>
+    </div>
   );
+}
+
+/** Làm bài sau lớp: nhãn lượt, đồng hồ, lưu tự động, xác nhận nộp (Hình 15 – 17). */
+function AttemptRunner({ id, title, onDone }: { id: string; title: string; onDone: (a: AttemptView) => void }) {
+  const { data, error } = useLoad(() => studentApi.attempt(id), [id]);
+  const [answers, setAnswers] = useState<Answers>({});
+  const [index, setIndex] = useState(0);
+  const [confirm, setConfirm] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const { run, busy } = useAction();
+  const save = useCallback((a: Answers) => studentApi.saveAnswers(id, a), [id]);
+  const autosave = useAutosave(save);
   const submitted = useRef(false);
-  const [submitting, setSubmitting] = useState(false);
-  const submitRef = useRef(() => {});
-  submitRef.current = async () => {
+
+  const submit = useCallback(async () => {
     if (submitted.current) return;
     submitted.current = true;
-    setSubmitting(true);
-    try {
-      if (!await saveData((d) => submitAssessment(d, a.id, answers))) {
-        submitted.current = false;
-        return;
-      }
-    } catch (e) {
-      submitted.current = false;
-      notify((e as Error).message);
-      return;
-    } finally {
-      setSubmitting(false);
-    }
-    notify(practicing?"Đã lưu kết quả luyện tập. Điểm lượt đầu không thay đổi.":"Đã nộp lượt tính điểm.");
-    navigate("/sinh-vien/ket-qua?bai=" + a.id + (practicing?"&mode=practice":""));
-  };
+    const result = await run(async () => {
+      await save(answers).catch(() => undefined);
+      const current = await studentApi.attempt(id);
+      return current.submittedAt ? current : studentApi.submit(id);
+    });
+    if (result) onDone(result);
+    else submitted.current = false;
+  }, [answers, id, onDone, run, save]);
+
   useEffect(() => {
-    if (!deadline) return;
-    const tick = () => {
-      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      setRemaining(left);
-      if (left === 0) submitRef.current();
-    };
-    tick();
-    const t = setInterval(tick, 1000);
+    if (!data) return;
+    if (data.submittedAt) {
+      onDone(data);
+      return;
+    }
+    setAnswers(data.answers ?? {});
+  }, [data, onDone]);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [deadline]);
-  function answer(index: number, value: string) {
-    const next = [...answers];
-    next[index] = value;
-    setAnswers(next);
-    if (record.draft)
-      setData((d) =>
-        updateAssessment(d, a.id, {
-          draft: record.draft ? { ...record.draft, answers: next } : null,
-        }),
-      );
-  }
-  if (record.result && !record.draft && !submitting)
-    return <Navigate to={"/sinh-vien/ket-qua?bai=" + a.id + (practicing?"&mode=practice":"")} replace />;
-  if (!record.draft && !submitting)
-    return (
-      <>
-        <PageHeader title="Bạn chưa bắt đầu bài tập" />
-        <Link className="button" to="/sinh-vien/bai-tap">
-          Về danh sách bài tập
-        </Link>
-      </>
-    );
+  }, []);
+  const left = data?.deadlineAt ? new Date(data.deadlineAt).getTime() - now : Infinity;
+  useEffect(() => {
+    if (data && !data.submittedAt && left <= 0) submit();
+  }, [left, data, submit]);
+
+  if (!data) return <Loading error={error} />;
+  const count = data.questions.filter((q) => answered(answers[q.id])).length;
   return (
-    <>
-      <PageHeader
-        title={a.title}
-        description={practicing?"Luyện tập sau công bố đáp án · Không thay đổi điểm chính thức.":"Lượt đầu tính điểm · Đáp án được lưu tự động."}
-        action={
-          <span className={`quiz-timer ${remaining < 60 ? "urgent" : ""}`}>
-            <Clock3 size={19} />
-            {String(Math.floor(remaining / 60)).padStart(2, "0")}:
-            {String(remaining % 60).padStart(2, "0")}
+    <div className="card flat">
+      <div className="quiz-head">
+        <div>
+          <div className="strong">{title}</div>
+          <div className="row small">
+            <span className={`badge ${data.official ? "red" : ""}`}>
+              Lượt {data.number} · {data.official ? "Tính điểm" : "Luyện tập"}
+            </span>
+            <span className="muted row">
+              <Save size={13} /> {autosave.state === "saving" ? "Đang lưu…" : "Đã lưu tự động"}
+            </span>
+          </div>
+        </div>
+        <div className="row">
+          <span className="badge">
+            Đã trả lời {count}/{data.questions.length}
           </span>
-        }
-      />
-      <CourseContext />
-      <div className="quiz-layout">
-        <form
-          className="quiz-questions"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submitRef.current();
-          }}
-          onPaste={(e) => {
-            if (a.preventPaste) {
-              e.preventDefault();
-              notify("Bài tập này không cho phép dán nội dung.");
-            }
-          }}
-        >
-          {questions.map((q, i) => (
-            <Panel key={i}>
-              <div className="question-number">
-                <Badge>
-                  Câu {i + 1} · {typeLabel[q.type]}
-                </Badge>
-                <span>{q.points} điểm</span>
-              </div>
-              <h2>{q.text}</h2>
-              {q.type === "choice" && (
-                <div className="answer-options">
-                  {q.options?.map((v, j) => (
-                    <label
-                      key={j}
-                      className={answers[i] === String(j) ? "chosen" : ""}
-                    >
-                      <input
-                        disabled={submitting}
-                        type="radio"
-                        name={`quiz-${i}`}
-                        checked={answers[i] === String(j)}
-                        onChange={() => answer(i, String(j))}
-                      />
-                      <span>{String.fromCharCode(65 + j)}</span>
-                      {v}
-                    </label>
-                  ))}
-                </div>
-              )}
-              {q.type === "blank" && (
-                <Field label="Đáp án của bạn">
-                  <input
-                    disabled={submitting}
-                    placeholder="Nhập đáp án…"
-                    value={answers[i] ?? ""}
-                    onChange={(e) => answer(i, e.target.value)}
-                  />
-                </Field>
-              )}
-              {q.type === "essay" && (
-                <Field label="Bài làm">
-                  <textarea
-                    disabled={submitting}
-                    rows={6}
-                    maxLength={5000}
-                    value={answers[i] ?? ""}
-                    onChange={(e) => answer(i, e.target.value)}
-                    placeholder="Trình bày phương án của bạn…"
-                  />
-                </Field>
-              )}
-            </Panel>
-          ))}
-          <Button type="submit" disabled={submitting} aria-busy={submitting}>
-            <CheckCircle2 size={18} />
-            {submitting ? "Đang nộp bài…" : "Nộp bài"}
-          </Button>
-        </form>
-        <aside>
-          <Panel title="Tiến độ làm bài">
-            <div className="question-grid">
-              {questions.map((_, i) => (
-                <a
-                  href={`#question-${i}`}
-                  key={i}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    document
-                      .querySelectorAll(".quiz-questions .panel")
-                      [i]?.scrollIntoView({
-                        behavior: "smooth",
-                        block: "center",
-                      });
-                  }}
-                  className={answers[i] ? "filled" : ""}
-                >
-                  {i + 1}
-                </a>
-              ))}
-            </div>
-            <p>
-              {answers.filter(Boolean).length}/{questions.length} câu đã trả lời
-            </p>
-            <hr />
-            <p className="muted">
-              Hết giờ bài sẽ tự nộp. Câu chưa trả lời được tính 0 điểm.
-            </p>
-          </Panel>
-        </aside>
+          <span className={`timer ${left < 60000 ? "red" : ""}`}>
+            <Clock size={16} /> Còn lại {clock(left)}
+          </span>
+        </div>
       </div>
-    </>
+      <Runner
+        questions={data.questions}
+        answers={answers}
+        index={index}
+        setIndex={setIndex}
+        onAnswer={(qid, value) => {
+          const next = { ...answers, [qid]: value };
+          setAnswers(next);
+          autosave.schedule(next);
+        }}
+        finishLabel="Nộp bài"
+        onFinish={() => setConfirm(true)}
+        disabled={busy}
+      />
+      {confirm && (
+        <Modal title={`Nộp bài lượt ${data.number}?`} onClose={() => setConfirm(false)}>
+          <p className="muted">
+            Bạn đã trả lời {count}/{data.questions.length} câu. Sau khi nộp, bạn không sửa được bài ở lượt này.
+            {data.official ? " Điểm của lượt đầu tiên là điểm chính thức." : " Lượt này là lượt luyện tập, không thay đổi điểm chính thức."}
+          </p>
+          <div className="actions">
+            <button className="btn" onClick={() => setConfirm(false)}>
+              Quay lại làm tiếp
+            </button>
+            <button className="btn primary" disabled={busy} onClick={submit}>
+              Nộp bài lượt {data.number}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
   );
 }
-export function KetQua() {
-  const { data } = useDemo();
-  const [params] = useSearchParams();
-  const assignment = data.assignments.find((a) => a.id === params.get("bai"));
-  if (!assignment) return <NoAssignment />;
-  return <Result key={assignment.id} assignment={assignment} />;
-}
-function Result({ assignment }: { assignment: Assignment }) {
-  const { data, setData, notify } = useDemo();
-  const assignmentId = assignment.id;
-  const questions = examOf(assignment);
-  const [appeal, setAppeal] = useState<number | null>(null),
-    [reason, setReason] = useState(""),
-    [mistakes, setMistakes] = useState<Record<number, MistakeExplanation>>({}),
-    [explaining, setExplaining] = useState<number | null>(null);
-  async function explain(index: number) {
-    setExplaining(index);
-    try {
-      const reply = await explainMistake(assignmentId, index);
-      setMistakes((m) => ({ ...m, [index]: reply }));
-    } catch (e) {
-      notify((e as Error).message);
-    } finally {
-      setExplaining(null);
-    }
-  }
-  const [params,setParams]=useSearchParams();
-  const record=assessmentFor(data,assignmentId);
-  const practice=record.practiceResults??[];
-  const practiceMode=params.get("mode")==="practice";
-  const practiceIndex=Number(params.get("lan")??practice.length-1);
-  const r=practiceMode?practice[practiceIndex]??null:record.result;
 
-  const graded = questions
-    .map((q, i) => isAnswerCorrect(q, r?.answers[i]))
-    .filter((v) => v !== null);
-  const correct = graded.filter(Boolean).length;
-  const appealsOf = (index: number) =>
-    data.appeals.filter(
-      (a) => a.assignmentId === assignmentId && a.questionIndex === index,
-    );
+/** Tổng kết các lượt, phúc khảo (Hình 19 – 21). */
+function Summary({
+  data,
+  justSubmitted,
+  busy,
+  onRetry,
+  onDetail,
+  onChanged,
+}: {
+  data: PostClassView;
+  justSubmitted?: AttemptView;
+  busy: boolean;
+  onRetry: () => void;
+  onDetail: (id: string) => void;
+  onChanged: () => void;
+}) {
+  const [appealing, setAppealing] = useState(false);
+  const [response, setResponse] = useState<string>();
+  const official = data.attempts.find((a) => a.official);
+  const responded = official?.appealStatus === "RESPONDED";
   return (
-    <>
-      <PageHeader
-        title="Kết quả bài tập"
-        description={assignment.title}
-        action={
-          <Link className="button secondary" to="/sinh-vien/bai-tap">
-            Danh sách bài tập
-          </Link>
-        }
-      />
-      <div className="toolbar"><div className="tabs">
-        <button className={!practiceMode?"selected":""} onClick={()=>setParams({bai:assignmentId})}>Lượt đầu · Tính điểm</button>
-        <button disabled={!practice.length} className={practiceMode?"selected":""} onClick={()=>setParams({bai:assignmentId,mode:"practice"})}>Luyện tập ({practice.length})</button>
-      </div>{practiceMode&&<select aria-label="Lượt luyện tập" value={practiceIndex} onChange={e=>setParams({bai:assignmentId,mode:"practice",lan:e.target.value})}>{practice.map((p,i)=><option key={i} value={i}>Lượt luyện tập {i+1} · {p.submitted}</option>)}</select>}</div>
-      {!assignment.answersReleased&&record.result&&<Panel title="Chờ công bố đáp án"><p>Cả lớp cần nộp lượt tính điểm, hoặc giảng viên chủ động công bố. Bạn chưa thể xem đáp án hoặc làm lại.</p></Panel>}
-      {practiceMode&&<p className="info-line">Kết quả luyện tập không dùng tính điểm. Điểm lượt đầu: {record.result?.score??0}/10. Tự luận luyện tập dùng để tự đối chiếu, không gửi vào hàng chấm chính thức.</p>}
-      {!r ? (
-        <Empty
-          title="Bạn chưa nộp bài"
-          description="Hoàn thành một bài tập để xem kết quả."
-          action={
-            <Link className="button" to="/sinh-vien/bai-tap">
-              Mở bài tập
-            </Link>
-          }
-        />
-      ) : (
-        <>
-          <Panel className="result-summary">
-            <div className="result-score">
-              {r.score}
-              <span>/{examTotal(questions)}</span>
+    <div className="card flat">
+      <div className="quiz-head">
+        <span className="strong">Bài tập sau lớp · Tổng kết</span>
+      </div>
+      <div className="quiz-body">
+        <h2>Tổng kết bài tập</h2>
+        {justSubmitted && (
+          <div className="notice green mt">
+            <CheckCircle2 size={16} />
+            <div className="grow">
+              Điểm bạn đạt được ở lượt {justSubmitted.number} là {num(justSubmitted.score)} / {num(justSubmitted.maxScore)}
+              {justSubmitted.provisional ? " (tạm tính, chờ giảng viên duyệt phần tự luận)" : ""}.
             </div>
-            <div>
-              <Badge tone="green">{practiceMode?"Luyện tập · Không tính điểm":"Lượt đầu · Tính điểm"}</Badge>
-              <h2>Bạn đã hoàn thành bài tập</h2>
-              <p>
-                Nộp lúc {r.submitted} · {questions.length} câu
-                {graded.length > 0 &&
-                  ` · Tỷ lệ đúng ${Math.round((correct / graded.length) * 100)}% (${correct}/${graded.length} câu tự chấm)`}
-              </p>
-              <p className="muted">
-                {practiceMode ? "Điểm tự động của phần trắc nghiệm/điền trống; tự luận tự đối chiếu học liệu." : r.approved
-                  ? "Điểm đã được giảng viên duyệt và công bố."
-                  : "Điểm tạm tính. Tự luận chờ AI hoặc giảng viên chấm."}
-              </p>
-            </div>
-          </Panel>
-          {questions.map((q, i) => {
-            const verdict = isAnswerCorrect(q, r.answers[i]);
-            const decided = appealsOf(i).find((a) => a.status !== "pending");
-            return (
-              <Panel key={i}>
-                <div className="panel-heading">
-                  <h2>
-                    Câu {i + 1} · {typeLabel[q.type]}
-                  </h2>
-                  <span>
-                    {assignment.answersReleased?`Điểm: ${pointsFor(r)[i] ?? 0}/${q.points}`:"Điểm từng câu: Chờ công bố đáp án"}
-                  </span>
-                  <Badge
-                    tone={
-                      verdict === null ? "amber" : verdict ? "green" : "red"
-                    }
-                  >
-                    {!assignment.answersReleased ? "Chờ công bố đáp án" : verdict === null
-                      ? practiceMode ? "Tự đối chiếu học liệu" : r.approved
-                        ? "Đã duyệt"
-                        : "Chờ duyệt"
-                      : verdict
-                        ? "Đúng"
-                        : "Sai"}
-                  </Badge>
-                </div>
-                <p>{q.text}</p>
-                <p>
-                  <strong>Bài làm:</strong> {shownAnswer(q, r.answers[i])}
-                </p>
-                {q.type !== "essay" && q.correct !== undefined && (
-                  <p>
-                    <strong>Đáp án đúng:</strong>{" "}
-                    {shownAnswer(q, q.correct.split("|")[0])}
-                  </p>
-                )}
-                {q.explanation && <p className="muted">💡 {q.explanation}</p>}
-                {r.aiFeedback?.[i] && (
-                  <div className="reply-block">
-                    <strong>📝 Phản hồi từ AI</strong>
-                    <p>{r.aiFeedback[i]}</p>
-                  </div>
-                )}
-                {!practiceMode && verdict === false &&
-                  (mistakes[i] ? (
-                    <div className="reply-block" role="status">
-                      <strong>
-                        {mistakes[i].mode === "ai"
-                          ? "AI giải thích lỗi sai"
-                          : "Đối chiếu học liệu"}
-                      </strong>
-                      {mistakes[i].answer.split("\n\n").map((p, j) => (
-                        <p key={j}>{p}</p>
-                      ))}
-                      {mistakes[i].pages.map((page) => (
-                        <Link
-                          key={page}
-                          className="source-chip"
-                          to={`/sinh-vien/hoc/cs301?trang=${page}`}
-                        >
-                          Xem nguồn · Trang {page}
-                        </Link>
-                      ))}
-                    </div>
-                  ) : (
-                    <Button
-                      variant="secondary small"
-                      disabled={explaining === i}
-                      onClick={() => explain(i)}
-                    >
-                      {explaining === i ? "Đang giải thích…" : "AI giải thích lỗi sai"}
-                    </Button>
+            <button className="btn sm" onClick={() => onDetail(justSubmitted.id)}>
+              Xem chi tiết
+            </button>
+          </div>
+        )}
+        <div className="grid-2 mt" style={{ gridTemplateColumns: "1.4fr 1fr", alignItems: "start" }}>
+          <div>
+            <div className="card flat">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Lượt</th>
+                    <th>Nộp lúc</th>
+                    <th>Điểm</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.attempts.map((a) => (
+                    <tr key={a.id}>
+                      <td>
+                        <button className="link" onClick={() => onDetail(a.id)}>
+                          Lượt {a.number}
+                        </button>
+                        <div className="small muted">{a.official ? "Chính thức" : "Luyện tập"}</div>
+                      </td>
+                      <td>{dateTime(a.submittedAt)}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>
+                        <span className="strong">
+                          {num(a.score)} / {num(a.maxScore)}
+                        </span>
+                        {a.provisional && <div className="small muted">tạm tính</div>}
+                        {a.previousScore !== undefined && <div className="small muted">Trước đó {num(a.previousScore)}</div>}
+                      </td>
+                      <td style={{ textAlign: "right" }}>
+                        {a.official &&
+                          (a.appealStatus === "PENDING" ? (
+                            <span className="badge amber">Chờ phản hồi phúc khảo</span>
+                          ) : (
+                            <button className="btn sm" onClick={() => setAppealing(true)}>
+                              Phúc khảo
+                            </button>
+                          ))}
+                      </td>
+                    </tr>
                   ))}
-                {!practiceMode && decided && (
-                  <p>
-                    <Badge tone="green">
-                      {decided.status === "accepted"
-                        ? "Đã chấm lại"
-                        : "Giữ nguyên điểm"}
-                    </Badge>{" "}
-                    {decided.response}
-                  </p>
+                </tbody>
+              </table>
+            </div>
+            <button className="btn primary mt" disabled={busy || !data.open} onClick={onRetry}>
+              <RefreshCw size={15} /> Làm lại
+            </button>
+            {!data.open && data.lockReason && <p className="small muted mt-s">{data.lockReason}</p>}
+          </div>
+          <div className="stack">
+            <h3>Lưu ý</h3>
+            <div className="row" style={{ alignItems: "flex-start" }}>
+              <Award size={18} className="red" />
+              <div>
+                <div className="strong">Điểm chính thức</div>
+                <div className="small muted">Chỉ điểm của lượt 1 được tính là điểm chính thức. Các lượt sau là luyện tập.</div>
+              </div>
+            </div>
+            <div className="row" style={{ alignItems: "flex-start" }}>
+              <MessageSquareWarning size={18} className="red" />
+              <div>
+                <div className="strong">Phúc khảo</div>
+                {responded ? (
+                  <>
+                    <div className="small muted">Giảng viên đã phản hồi yêu cầu phúc khảo. Điểm Lượt 1 đã được cập nhật.</div>
+                    <button className="link small" onClick={() => setResponse(official?.appealId)}>
+                      Xem phản hồi
+                    </button>
+                  </>
+                ) : (
+                  <div className="small muted">Nếu thấy bài chấm chưa chính xác, bạn có thể gửi yêu cầu phúc khảo cho giảng viên.</div>
                 )}
-                {!practiceMode&&assignment.answersReleased&&<Button
-                  variant="secondary small"
-                  disabled={appealsOf(i).some((a) => a.status === "pending")}
-                  onClick={() => setAppeal(i)}
-                >
-                  Yêu cầu phúc khảo
-                </Button>}
-              </Panel>
-            );
-          })}
-          {r.comment && (
-            <Panel title="Nhận xét giảng viên">
-              <p>{r.comment}</p>
-            </Panel>
-          )}
-        </>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      {appealing && official && (
+        <AppealDialog attemptId={official.id} onClose={() => setAppealing(false)} onSent={() => { setAppealing(false); onChanged(); }} />
       )}
-      {appeal !== null && (
-        <Dialog title="Yêu cầu phúc khảo" onClose={() => setAppeal(null)}>
-          <p>
-            <strong>Câu {appeal + 1}:</strong> {questions[appeal].text}
-          </p>
-          <p>Bài làm: {shownAnswer(questions[appeal], r?.answers[appeal])}</p>
-          <p>
-            Điểm hiện tại: {r ? pointsFor(r)[appeal] : 0}/
-            {questions[appeal].points}
-          </p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setData((d) => ({
-                ...d,
-                appeals: [
-                  ...d.appeals,
-                  {
-                    id: crypto.randomUUID(),
-                    assignmentId,
-                    question: `Câu ${appeal + 1} · ${questions[appeal].text}`,
-                    questionIndex: appeal,
-                    answer: shownAnswer(questions[appeal], r?.answers[appeal]),
-                    previousPoints: r ? pointsFor(r)[appeal] : 0,
-                    maxPoints: questions[appeal].points,
-                    reason: reason.trim(),
-                    response: "",
-                    status: "pending",
-                  },
-                ],
-                teacherNotices: [
-                  ...d.teacherNotices,
-                  "Có yêu cầu phúc khảo mới đang chờ xử lý.",
-                ],
-                readTeacherNotices: false,
-              }));
-              setAppeal(null);
-              setReason("");
-              notify("Đã lưu yêu cầu phúc khảo.");
-            }}
-          >
-            <Field label="Lý do phúc khảo">
-              <textarea
-                required
-                minLength={10}
-                rows={4}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              />
-            </Field>
-            <Button>Gửi yêu cầu</Button>
-          </form>
-        </Dialog>
+      {response && <AppealResponse id={response} onClose={() => setResponse(undefined)} />}
+    </div>
+  );
+}
+
+/** Hộp "Gửi yêu cầu phúc khảo · Lượt 1" (Hình 20). */
+function AppealDialog({ attemptId, onClose, onSent }: { attemptId: string; onClose: () => void; onSent: () => void }) {
+  const { data } = useLoad(() => studentApi.attempt(attemptId), [attemptId]);
+  const [question, setQuestion] = useState("");
+  const [reason, setReason] = useState("");
+  const { run, busy } = useAction();
+  return (
+    <Modal title="Gửi yêu cầu phúc khảo · Lượt 1" onClose={onClose}>
+      <p className="muted">Yêu cầu được gửi đến giảng viên phụ trách. Bạn sẽ nhận thông báo khi có kết quả.</p>
+      <div className="stack mt">
+        <Field label="Câu cần phúc khảo">
+          <select className="select" value={question} onChange={(e) => setQuestion(e.target.value)}>
+            <option value="">Chọn câu</option>
+            {data?.questions.map((q) => (
+              <option key={q.id} value={q.id}>
+                Câu {q.number}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Lý do phúc khảo">
+          <textarea className="textarea" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Nêu lý do bạn cho rằng câu này chấm chưa chính xác" />
+        </Field>
+      </div>
+      <div className="actions">
+        <button className="btn" onClick={onClose}>
+          Hủy
+        </button>
+        <button
+          className="btn primary"
+          disabled={busy || !question || !reason.trim()}
+          onClick={async () => {
+            const ok = await run(() => studentApi.appeal(attemptId, question, reason), "Đã gửi yêu cầu phúc khảo");
+            if (ok) onSent();
+          }}
+        >
+          Gửi yêu cầu
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function AppealResponse({ id, onClose }: { id: string; onClose: () => void }) {
+  const { data, error } = useLoad<AppealView>(() => studentApi.appealDetail(id), [id]);
+  return (
+    <Modal title="Phản hồi phúc khảo" onClose={onClose}>
+      {!data ? (
+        <Loading error={error} />
+      ) : (
+        <div className="stack mt">
+          <div className="muted small">
+            Câu {data.questionNumber} · {data.lessonTitle}
+          </div>
+          <div className="bubble">
+            <div className="who">Lý do của bạn</div>
+            {data.reason}
+          </div>
+          <div className="bubble mine">
+            <div className="who">
+              {data.respondedByName} · {dateTime(data.respondedAt)}
+            </div>
+            {data.response}
+          </div>
+          <div className="notice green">
+            Điểm câu {data.questionNumber}: {num(data.oldPoints)} → {num(data.newPoints)} / {num(data.maxPoints)} · Tổng điểm lượt 1:{" "}
+            {num(data.oldTotal)} → {num(data.newTotal)}
+          </div>
+        </div>
       )}
-    </>
+    </Modal>
+  );
+}
+
+/** "Chi tiết bài làm · Lượt N" (Hình 18). */
+export function AttemptDetail({ id, onBack, load = studentApi.attempt }: { id: string; onBack: () => void; load?: (id: string) => Promise<AttemptView> }) {
+  const { data, error } = useLoad(() => load(id), [id]);
+  const [index, setIndex] = useState(0);
+  if (!data) return <Loading error={error} />;
+  const review = data.review ?? [];
+  const item = review[index];
+  return (
+    <div className="card flat">
+      <div className="quiz-head">
+        <div>
+          <div className="strong">Chi tiết bài làm · Lượt {data.number}</div>
+          <div className="small muted">
+            {num(data.score)} / {num(data.maxScore)}
+            {data.provisional ? " · tạm tính" : ""}
+          </div>
+        </div>
+        <div className="qnums">
+          {review.map((r, i) => (
+            <button
+              key={r.questionId}
+              className={`qnum ${r.status === "CORRECT" ? "correct" : r.status === "WRONG" ? "wrong" : "partial"} ${i === index ? "current" : ""}`}
+              onClick={() => setIndex(i)}
+            >
+              {i + 1}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="quiz-body">
+        {item && <ReviewItem item={item} />}
+        <div className="row between mt">
+          <button className="btn" onClick={onBack}>
+            Quay lại tổng kết
+          </button>
+          <div className="row">
+            <button className="btn" disabled={index === 0} onClick={() => setIndex(index - 1)}>
+              Câu trước
+            </button>
+            <button className="btn" disabled={index >= review.length - 1} onClick={() => setIndex(index + 1)}>
+              Câu sau
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

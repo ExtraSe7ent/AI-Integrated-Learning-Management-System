@@ -1,227 +1,223 @@
 package vn.edu.vju.lms.service.impl;
 
-import java.util.HashSet;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
-import vn.edu.vju.lms.common.dao.IGenericDao;
+import vn.edu.vju.lms.ai.QuestionGenerator;
 import vn.edu.vju.lms.common.exception.BusinessRuleException;
 import vn.edu.vju.lms.common.exception.ResourceNotFoundException;
-import vn.edu.vju.lms.common.service.AbstractCrudService;
 import vn.edu.vju.lms.dao.IQuestionDao;
 import vn.edu.vju.lms.entity.Lesson;
 import vn.edu.vju.lms.entity.Question;
-import vn.edu.vju.lms.security.TeachingScope;
-import vn.edu.vju.lms.security.UserPrincipal;
+import vn.edu.vju.lms.security.AccessPolicy;
+import vn.edu.vju.lms.service.FileStorageService;
+import vn.edu.vju.lms.service.LearningMetrics;
+import vn.edu.vju.lms.service.QuestionRules;
 import vn.edu.vju.lms.service.QuestionService;
-import vn.edu.vju.lms.wrapper.QuestionWrapper;
+import vn.edu.vju.lms.wrapper.LessonWrappers.PhaseSettings;
+import vn.edu.vju.lms.wrapper.LessonWrappers.ScheduleRequest;
+import vn.edu.vju.lms.wrapper.QuestionWrappers.AiSuggestRequest;
+import vn.edu.vju.lms.wrapper.QuestionWrappers.QuestionGroups;
+import vn.edu.vju.lms.wrapper.QuestionWrappers.QuestionRequest;
+import vn.edu.vju.lms.wrapper.QuestionWrappers.QuestionView;
 
-/**
- * Pre-class quiz attached to one slide (UC-A01): a question, exactly four options A–D, the correct one and an
- * explanation. AI suggestions arrive unapproved and stay invisible to students until a lecturer approves them.
- */
 @Service
-public class QuestionServiceImpl extends AbstractCrudService<Question, QuestionWrapper> implements QuestionService {
+public class QuestionServiceImpl implements QuestionService {
 
-    static final int OPTION_COUNT = 4;
-    static final int TEXT_MAX = 1000;
-    static final int IMPORT_MAX = 500;
+    private static final Logger log = LoggerFactory.getLogger(QuestionServiceImpl.class);
 
-    private final IQuestionDao dao;
-    private final TeachingScope scope;
-    private final vn.edu.vju.lms.dao.IStudyProgressDao progressDao;
+    private final IQuestionDao questionDao;
+    private final AccessPolicy access;
+    private final FileStorageService storage;
+    private final QuestionGenerator generator;
+    private final LearningMetrics metrics;
+    private final ObjectMapper mapper;
 
-    public QuestionServiceImpl(IQuestionDao dao, TeachingScope scope, vn.edu.vju.lms.dao.IStudyProgressDao progressDao) {
-        this.dao = dao;
-        this.scope = scope;
-        this.progressDao = progressDao;
-    }
-
-    /** UC-B03: a student only learns the key and explanation of a quiz after answering it on the server. */
-    private QuestionWrapper forStudent(Question question, java.util.Set<String> answered) {
-        QuestionWrapper wrapper = toWrapper(question);
-        if (!answered.contains(question.getId())) {
-            wrapper.setCorrect(null);
-            wrapper.setExplanation(null);
-        }
-        return wrapper;
-    }
-
-    private java.util.Set<String> answeredBy(String studentId) {
-        java.util.Set<String> answered = new java.util.HashSet<>();
-        progressDao.findByStudent(studentId).forEach(p -> {
-            if (p.getAnswers() != null) {
-                answered.addAll(p.getAnswers().keySet());
-            }
-        });
-        return answered;
-    }
-
-    @Override
-    protected org.springframework.data.jpa.domain.Specification<Question> readScope() {
-        var lessons=scope.readableLessonIds();
-        return (root, query, builder) -> {
-            var owner=builder.or(root.get("lessonId").in(lessons),
-                lessons.contains(TeachingScope.DEFAULT_LESSON)?builder.isNull(root.get("lessonId")):builder.disjunction());
-            return UserPrincipal.callerIsStudent()?builder.and(owner,builder.isTrue(root.get("approved"))):owner;
-        };
-    }
-
-    @Override
-    protected IGenericDao<String, Question> dao() {
-        return dao;
-    }
-
-    @Override
-    protected Question newEntity() {
-        return new Question();
-    }
-
-    @Override
-    protected QuestionWrapper toWrapper(Question entity) {
-        QuestionWrapper wrapper = new QuestionWrapper();
-        wrapper.setId(entity.getId());
-        wrapper.setText(entity.getText());
-        wrapper.setOptions(entity.getOptions());
-        wrapper.setCorrect(entity.getCorrect());
-        wrapper.setExplanation(entity.getExplanation());
-        wrapper.setPage(entity.getPage());
-        wrapper.setApproved(entity.getApproved());
-        wrapper.setLessonId(TeachingScope.lessonOr(entity.getLessonId()));
-        return wrapper;
-    }
-
-    @Override
-    protected void mapWrapperToEntity(QuestionWrapper wrapper, Question entity) {
-        if (wrapper.getText() != null) {
-            entity.setText(wrapper.getText().trim());
-        }
-        if (wrapper.getOptions() != null) {
-            entity.setOptions(wrapper.getOptions().stream().map(o -> o == null ? "" : o.trim()).toList());
-        }
-        if (wrapper.getCorrect() != null) {
-            entity.setCorrect(wrapper.getCorrect());
-        }
-        if (wrapper.getExplanation() != null) {
-            entity.setExplanation(wrapper.getExplanation().trim());
-        }
-        if (wrapper.getPage() != null) {
-            entity.setPage(wrapper.getPage());
-        }
-        if (wrapper.getApproved() != null) {
-            entity.setApproved(wrapper.getApproved());
-        }
-        if (wrapper.getLessonId() != null) {
-            entity.setLessonId(wrapper.getLessonId().trim());
-        }
-    }
-
-    @Override
-    protected String wrapperId(QuestionWrapper wrapper) {
-        return wrapper.getId();
-    }
-
-    @Override
-    protected void assignId(Question entity, String id) {
-        entity.setId(id);
-    }
-
-    @Override
-    protected String notFoundMessage() {
-        return "Không tìm thấy câu hỏi.";
-    }
-
-    @Override
-    protected void beforeCreate(QuestionWrapper wrapper, Question entity) {
-        if (!StringUtils.hasText(entity.getLessonId())) {
-            entity.setLessonId(TeachingScope.DEFAULT_LESSON);
-        }
-        if (entity.getApproved() == null) {
-            entity.setApproved(false);
-        }
-    }
-
-    @Override
-    protected void beforeSave(Question entity) {
-        if (!StringUtils.hasText(entity.getText()) || entity.getText().length() > TEXT_MAX) {
-            throw new BusinessRuleException("Nội dung câu hỏi bắt buộc và tối đa " + TEXT_MAX + " ký tự.");
-        }
-        List<String> options = entity.getOptions();
-        if (options == null || options.size() != OPTION_COUNT || options.stream().anyMatch(o -> !StringUtils.hasText(o))) {
-            throw new BusinessRuleException("Câu trắc nghiệm cần đúng 4 lựa chọn A, B, C, D và không để trống.");
-        }
-        if (new HashSet<>(options.stream().map(String::toLowerCase).toList()).size() != OPTION_COUNT) {
-            throw new BusinessRuleException("Các lựa chọn của câu hỏi không được trùng nhau.");
-        }
-        if (entity.getCorrect() == null || entity.getCorrect() < 0 || entity.getCorrect() >= options.size()) {
-            throw new BusinessRuleException("Đáp án đúng không nằm trong danh sách lựa chọn.");
-        }
-        Lesson lesson = scope.requireLesson(entity.getLessonId());
-        int pages = lesson.getSlides() == null || lesson.getSlides().isEmpty() ? Integer.MAX_VALUE : lesson.getSlides().size();
-        if (entity.getPage() == null || entity.getPage() < 1 || entity.getPage() > pages) {
-            throw new BusinessRuleException("Trang gắn câu hỏi phải từ 1 đến " + (pages == Integer.MAX_VALUE ? "số trang của bài" : pages) + ".");
-        }
-    }
-
-    @Override
-    @Transactional
-    public QuestionWrapper update(String id, QuestionWrapper wrapper) {
-        scope.requireLesson(require(id).getLessonId());
-        return super.update(id, wrapper);
-    }
-
-    /** An answered question keeps the students' results meaningful, so it can be edited but not removed. */
-    @Override
-    protected void checkDelete(Question entity) {
-        scope.requireLesson(entity.getLessonId());
-        if (scope.questionAnswered(entity.getId())) {
-            throw new BusinessRuleException("Câu hỏi đã có sinh viên trả lời, không thể xóa. Hãy sửa nội dung nếu cần.");
-        }
+    public QuestionServiceImpl(IQuestionDao questionDao, AccessPolicy access, FileStorageService storage,
+            QuestionGenerator generator, LearningMetrics metrics, ObjectMapper mapper) {
+        this.questionDao = questionDao;
+        this.access = access;
+        this.storage = storage;
+        this.generator = generator;
+        this.metrics = metrics;
+        this.mapper = mapper;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<QuestionWrapper> listAll() {
-        if (!UserPrincipal.callerIsStudent()) {
-            return super.listAll();
+    public QuestionGroups list(String lessonId) {
+        Lesson lesson = access.lessonForStaff(lessonId);
+        List<QuestionView> pre = new ArrayList<>();
+        List<QuestionView> post = new ArrayList<>();
+        for (Question q : questionDao.findByLesson(lessonId)) {
+            List<QuestionView> group = LearningMetrics.PRE.equals(q.getPhase()) ? pre : post;
+            group.add(view(q, group.size() + 1));
         }
-        java.util.Set<String> answered = answeredBy(UserPrincipal.current().id());
-        return dao.findAll(readScope(),org.springframework.data.domain.Pageable.unpaged()).stream().filter(q -> Boolean.TRUE.equals(q.getApproved()))
-                .map(q -> forStudent(q, answered)).toList();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public QuestionWrapper get(String id) {
-        Question question = require(id);
-        scope.requireReadLesson(question.getLessonId());
-        if (UserPrincipal.callerIsStudent()) {
-            if (!Boolean.TRUE.equals(question.getApproved())) {
-                throw new ResourceNotFoundException(notFoundMessage());
-            }
-            return forStudent(question, answeredBy(UserPrincipal.current().id()));
-        }
-        return toWrapper(question);
+        return new QuestionGroups(
+                new PhaseSettings(LearningMetrics.PRE, lesson.getPreOpenAt(), lesson.getPreCloseAt(), null, null), pre,
+                new PhaseSettings(LearningMetrics.POST, lesson.getPostOpenAt(), lesson.getPostCloseAt(), lesson.getPostTitle(),
+                        metrics.durationOf(lesson)), post);
     }
 
     @Override
     @Transactional
-    public List<QuestionWrapper> importQuestions(List<QuestionWrapper> rows) {
-        if (rows == null || rows.isEmpty()) {
-            throw new BusinessRuleException("Tệp không có câu hỏi nào.");
+    public QuestionView create(String lessonId, QuestionRequest request) {
+        Lesson lesson = access.lessonForLecturer(lessonId);
+        QuestionRules.validate(request);
+        Question question = new Question();
+        question.setId(UUID.randomUUID().toString());
+        question.setLessonId(lessonId);
+        question.setCreatedAt(Instant.now());
+        question.setPosition((int) questionDao.findByLesson(lessonId).stream()
+                .filter(q -> request.phase().equals(q.getPhase())).count() + 1);
+        QuestionRules.apply(question, request);
+        if (published(lesson)) {
+            question.setPendingAction(LearningMetrics.CREATE);
+        } else {
+            lesson.setUpdatedAt(Instant.now());
         }
-        if (rows.size() > IMPORT_MAX) {
-            throw new BusinessRuleException("Mỗi lần nhập tối đa " + IMPORT_MAX + " câu hỏi.");
+        questionDao.persist(question);
+        log.info("Question added to lesson {} ({})", lessonId, request.phase());
+        return view(question, question.getPosition());
+    }
+
+    @Override
+    @Transactional
+    public QuestionView update(String questionId, QuestionRequest request) {
+        Question question = require(questionId);
+        Lesson lesson = access.lessonForLecturer(question.getLessonId());
+        QuestionRules.validate(request);
+        if (!request.phase().equals(question.getPhase())) {
+            throw new BusinessRuleException("Không chuyển câu hỏi sang nhóm khác. Hãy tạo câu mới trong nhóm kia.");
         }
-        int[] line = {0};
-        return rows.stream().map(row -> {
-            line[0]++;
+        if (published(lesson) && !LearningMetrics.CREATE.equals(question.getPendingAction())) {
+            // Students keep seeing the current version until the lecturer confirms "Cập nhật" (mục 3.6).
+            question.setPendingAction("UPDATE");
+            question.setPendingJson(json(request));
+        } else {
+            QuestionRules.apply(question, request);
+            if (!published(lesson)) {
+                lesson.setUpdatedAt(Instant.now());
+            }
+        }
+        return view(question, number(question));
+    }
+
+    @Override
+    @Transactional
+    public void delete(String questionId) {
+        Question question = require(questionId);
+        Lesson lesson = access.lessonForLecturer(question.getLessonId());
+        if (published(lesson) && !LearningMetrics.CREATE.equals(question.getPendingAction())) {
+            question.setPendingAction("DELETE");
+            return;
+        }
+        questionDao.remove(question);
+        int n = 0;
+        for (Question q : questionDao.findByLesson(lesson.getId())) {
+            if (q.getPhase().equals(question.getPhase())) {
+                q.setPosition(++n);
+            }
+        }
+        lesson.setUpdatedAt(Instant.now());
+    }
+
+    @Override
+    @Transactional
+    public PhaseSettings schedule(String lessonId, ScheduleRequest request) {
+        Lesson lesson = access.lessonForLecturer(lessonId);
+        if (request.openAt() != null && request.closeAt() != null && !request.closeAt().isAfter(request.openAt())) {
+            throw new BusinessRuleException("Giờ đóng phải sau giờ mở.");
+        }
+        if (LearningMetrics.PRE.equals(request.phase())) {
+            lesson.setPreOpenAt(request.openAt());
+            lesson.setPreCloseAt(request.closeAt());
+        } else if (LearningMetrics.POST.equals(request.phase())) {
+            if (request.durationMinutes() != null && (request.durationMinutes() < 1 || request.durationMinutes() > 300)) {
+                throw new BusinessRuleException("Thời lượng làm bài từ 1 đến 300 phút.");
+            }
+            lesson.setPostOpenAt(request.openAt());
+            lesson.setPostCloseAt(request.closeAt());
+            if (request.title() != null) {
+                lesson.setPostTitle(request.title().isBlank() ? null : request.title().trim());
+            }
+            if (request.durationMinutes() != null) {
+                lesson.setPostDurationMinutes(request.durationMinutes());
+            }
+        } else {
+            throw new BusinessRuleException("Nhóm câu hỏi phải là Trước giờ học hoặc Sau giờ học.");
+        }
+        return LearningMetrics.PRE.equals(request.phase())
+                ? new PhaseSettings(LearningMetrics.PRE, lesson.getPreOpenAt(), lesson.getPreCloseAt(), null, null)
+                : new PhaseSettings(LearningMetrics.POST, lesson.getPostOpenAt(), lesson.getPostCloseAt(),
+                        lesson.getPostTitle(), metrics.durationOf(lesson));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<QuestionView> suggest(String lessonId, AiSuggestRequest request) {
+        Lesson lesson = access.lessonForLecturer(lessonId);
+        if (!List.of("MCQ", "FILL", "ESSAY").contains(request.type())) {
+            throw new BusinessRuleException("Loại câu hỏi không hợp lệ.");
+        }
+        List<String> pages = storage.pageTexts(lesson.getSlidePath());
+        List<QuestionView> views = new ArrayList<>();
+        int n = 0;
+        for (QuestionGenerator.Suggestion s : generator.suggest(lesson.getTitle(), pages, request.type(), request.count())) {
+            views.add(new QuestionView(null, request.phase(), ++n, s.type(), s.content(), s.options(), s.correctIndex(),
+                    s.blanks(), s.sampleAnswer(), s.explanation(), "ESSAY".equals(s.type()) ? 4 : 3, null, true));
+        }
+        return views;
+    }
+
+    private Question require(String id) {
+        return questionDao.findById(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy câu hỏi."));
+    }
+
+    private static boolean published(Lesson lesson) {
+        return AccessPolicy.PUBLISHED.equals(lesson.getStatus());
+    }
+
+    private int number(Question question) {
+        int n = 0;
+        for (Question q : questionDao.findByLesson(question.getLessonId())) {
+            if (q.getPhase().equals(question.getPhase())) {
+                n++;
+                if (q.getId().equals(question.getId())) {
+                    return n;
+                }
+            }
+        }
+        return n;
+    }
+
+    /** The lecturer sees the edited version (nhãn "Đã sửa") while students still see the published one. */
+    private QuestionView view(Question q, int number) {
+        QuestionRequest shown = QuestionRules.toRequest(q);
+        if ("UPDATE".equals(q.getPendingAction()) && q.getPendingJson() != null) {
             try {
-                return create(row);
-            } catch (BusinessRuleException e) {
-                throw new BusinessRuleException("Dòng " + line[0] + ": " + e.getMessage());
+                shown = mapper.readValue(q.getPendingJson(), QuestionRequest.class);
+            } catch (JsonProcessingException e) {
+                log.warn("Unreadable pending edit on question {}", q.getId());
             }
-        }).toList();
+        }
+        return new QuestionView(q.getId(), q.getPhase(), number, shown.type(), shown.content(), shown.options(),
+                shown.correctIndex(), shown.blanks(), shown.sampleAnswer(), shown.explanation(), shown.points(),
+                q.getPendingAction(), false);
+    }
+
+    private String json(QuestionRequest request) {
+        try {
+            return mapper.writeValueAsString(request);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

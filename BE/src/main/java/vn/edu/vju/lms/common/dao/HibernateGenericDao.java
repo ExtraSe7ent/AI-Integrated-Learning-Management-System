@@ -4,18 +4,10 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.NoResultException;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
-import jakarta.persistence.criteria.CriteriaBuilder;
-import jakarta.persistence.criteria.CriteriaQuery;
-import jakarta.persistence.criteria.Predicate;
-import jakarta.persistence.criteria.Root;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
-import org.springframework.data.jpa.repository.query.QueryUtils;
 
 /** EntityManager-based DAO shared by every entity; subclasses add their own JPQL queries. */
 public abstract class HibernateGenericDao<K, T> implements IGenericDao<K, T> {
@@ -31,40 +23,12 @@ public abstract class HibernateGenericDao<K, T> implements IGenericDao<K, T> {
 
     @Override
     public Optional<T> findById(K id) {
-        return Optional.ofNullable(entityManager.find(type, id));
+        return id == null ? Optional.empty() : Optional.ofNullable(entityManager.find(type, id));
     }
 
     @Override
     public List<T> findAll() {
         return entityManager.createQuery("SELECT e FROM " + type.getSimpleName() + " e", type).getResultList();
-    }
-
-    @Override
-    public Page<T> findAll(Specification<T> specification, Pageable pageable) {
-        CriteriaBuilder builder = entityManager.getCriteriaBuilder();
-        CriteriaQuery<T> query = builder.createQuery(type);
-        Root<T> root = query.from(type);
-        Predicate predicate = specification.toPredicate(root, query, builder);
-        if (predicate != null) {
-            query.where(predicate);
-        }
-        query.orderBy(QueryUtils.toOrders(pageable.getSort(), root, builder));
-        TypedQuery<T> typed = entityManager.createQuery(query);
-        if (pageable.isPaged()) {
-            typed.setFirstResult((int) pageable.getOffset()).setMaxResults(pageable.getPageSize());
-        }
-        return new PageImpl<>(typed.getResultList(), pageable, count(specification));
-    }
-
-    private long count(Specification<T> specification) {
-        CriteriaBuilder builder = entityManager.getCriteriaBuilder();
-        CriteriaQuery<Long> query = builder.createQuery(Long.class);
-        Root<T> root = query.from(type);
-        Predicate predicate = specification.toPredicate(root, query, builder);
-        if (predicate != null) {
-            query.where(predicate);
-        }
-        return entityManager.createQuery(query.select(builder.count(root))).getSingleResult();
     }
 
     @Override
@@ -87,6 +51,21 @@ public abstract class HibernateGenericDao<K, T> implements IGenericDao<K, T> {
     public long count() {
         return entityManager.createQuery("SELECT COUNT(e) FROM " + type.getSimpleName() + " e", Long.class)
                 .getSingleResult();
+    }
+
+    /** Rows whose {@code field} equals {@code value}, in the given JPQL order (may be blank). */
+    protected List<T> where(String field, Object value, String orderBy) {
+        String jpql = "SELECT e FROM " + type.getSimpleName() + " e WHERE e." + field + " = :value"
+                + (orderBy == null || orderBy.isBlank() ? "" : " ORDER BY " + orderBy);
+        return list(jpql, Map.of("value", value));
+    }
+
+    protected List<T> whereIn(String field, Collection<?> values) {
+        if (values == null || values.isEmpty()) {
+            return List.of();
+        }
+        return list("SELECT e FROM " + type.getSimpleName() + " e WHERE e." + field + " IN :values",
+                Map.of("values", values));
     }
 
     protected List<T> list(String jpql, Map<String, ?> parameters) {

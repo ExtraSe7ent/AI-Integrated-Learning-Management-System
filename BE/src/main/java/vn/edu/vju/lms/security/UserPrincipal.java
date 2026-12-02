@@ -14,14 +14,8 @@ public record UserPrincipal(String id, Role role, boolean mustChange) {
         return List.of(new SimpleGrantedAuthority(role.authority()));
     }
 
-    public boolean isStudent() {
-        return role == Role.STUDENT;
-    }
-
-    /** True only for a logged-in student; background jobs and the seeder have no caller. */
-    public static boolean callerIsStudent() {
-        var authentication = SecurityContextHolder.getContext().getAuthentication();
-        return authentication != null && authentication.getPrincipal() instanceof UserPrincipal principal && principal.isStudent();
+    public boolean is(Role other) {
+        return role == other;
     }
 
     public static UserPrincipal current() {

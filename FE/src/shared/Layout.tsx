@@ -1,448 +1,265 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { NavLink, Navigate, Outlet, useNavigate } from "react-router-dom";
 import {
-  NavLink,
-  Link,
-  Outlet,
-  useLocation,
-  useNavigate,
-} from "react-router-dom";
-import {
-  LayoutDashboard,
-  BookOpen,
-  ClipboardList,
   BarChart3,
-  MessageSquare,
-  Sparkles,
-  Radio,
-  FolderOpen,
-  CalendarDays,
   Bell,
-  Search,
+  BookOpen,
   ChevronDown,
+  ClipboardCheck,
+  KeyRound,
+  LayoutGrid,
   LogOut,
-  Menu,
-  X,
-  GraduationCap,
-  Settings2,
-  ListChecks,
+  MessageSquareWarning,
+  Radio,
+  UserRound,
   Users,
-  CircleHelp,
-  CheckCheck,
+  Library,
+  Building2,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { useDemo } from "../data/DemoProvider";
-import { useAccount } from "./AccountProvider";
-export const studentNav: [string, string, LucideIcon][] = [
-  ["tong-quan", "Tổng quan", LayoutDashboard],
-  ["khoa-hoc", "Khóa học của tôi", BookOpen],
-  ["tu-hoc", "Phiên tự học", ListChecks],
-  ["bai-tap", "Bài tập", ClipboardList],
-  ["tren-lop", "Lớp học trực tiếp", Radio],
-  ["diem-so", "Kết quả học tập", BarChart3],
-];
-export const teacherNav: [string, string, LucideIcon][] = [
-  ["tong-quan", "Tổng quan", LayoutDashboard],
-  ["lop-hoc", "Lớp giảng dạy", BookOpen],
-  ["bai-hoc", "Bài học & học liệu", FolderOpen],
-  ["phien-tu-hoc", "Phiên tự học", ListChecks],
-  ["hoc-lieu-ai", "Học liệu AI", Sparkles],
-  ["bai-tap", "Bài tập & kiểm tra", ClipboardList],
-  ["ngan-hang-cau-hoi", "Ngân hàng câu hỏi", MessageSquare],
-  ["tren-lop", "Lớp học trực tiếp", Radio],
-  ["tien-do", "Theo dõi học tập", Users],
-  ["diem-so", "Bảng điểm", BarChart3],
-];
-export function Layout() {
-  const { signOut } = useAccount();
-  const location = useLocation(),
-    navigate = useNavigate();
-  const teacher = location.pathname.startsWith("/giang-vien");
-  const role = teacher ? "giang-vien" : "sinh-vien";
-  const { data, setData } = useDemo();
-  const notices = teacher ? data.teacherNotices : data.notices;
-  const noticesRead = teacher ? data.readTeacherNotices : data.readNotices;
-  const headerRef = useRef<HTMLElement>(null);
-  const [open, setOpen] = useState(false),
-    [popup, setPopup] = useState<
-      "navigation" | "notifications" | "account" | null
-    >(null),
-    [search, setSearch] = useState("");
-  const nav = teacher ? teacherNav : studentNav;
-  const shortcuts = [
-    ...nav.map(([path, label]) => [path, label]),
-    ["tro-ly-ai", "Trợ lý AI"],
-    ...(!teacher
-      ? [["luyen-tap", "Luyện tập"], ["on-tap", "Ôn tập"]]
-      : [["phuc-khao", "Yêu cầu phúc khảo"], ["ket-noi-agent", "Kết nối agent AI"]]),
-    ["tai-lieu", "Tài liệu tham khảo"],
-    ["phan-hoi", "Phản hồi & hỗ trợ"],
-    ["ho-so", "Hồ sơ cá nhân"],
-  ];
-  const section = location.pathname.split("/")[2];
-  const detailTitles: Record<string, string> = {
-    hoc: "Học bài",
-    "lam-bai": "Làm bài tập",
-    "ket-qua": "Kết quả bài tập",
-    "soan-bai": "Soạn bài học",
-    "tao-bai-tap": "Tạo bài tập",
-    "cham-bai": "Chấm bài",
-  };
-  const title =
-    shortcuts.find(([path]) => path === section)?.[1] ||
-    detailTitles[section] ||
-    "Tổng quan";
+import { authApi, lecturerApi } from "../api/endpoints";
+import type { NotificationList, Role } from "../api/types";
+import { ROLE_HOME, useAccount } from "./AccountProvider";
+import { Drawer, Field, Modal, useAction } from "./UI";
+import { ago, initials } from "./format";
+
+type NavItem = { to: string; label: string; icon: ReactNode; count?: number };
+
+const NAV: Record<Role, NavItem[]> = {
+  "sinh-vien": [
+    { to: "/sinh-vien/tong-quan", label: "Tổng quan", icon: <LayoutGrid size={17} /> },
+    { to: "/sinh-vien/khoa-hoc", label: "Khóa học của tôi", icon: <BookOpen size={17} /> },
+    { to: "/sinh-vien/lop-truc-tiep", label: "Lớp học trực tiếp", icon: <Radio size={17} /> },
+    { to: "/sinh-vien/ket-qua", label: "Kết quả học tập", icon: <BarChart3 size={17} /> },
+  ],
+  "giang-vien": [
+    { to: "/giang-vien/tong-quan", label: "Tổng quan", icon: <LayoutGrid size={17} /> },
+    { to: "/giang-vien/khoa-hoc", label: "Khóa giảng dạy", icon: <BookOpen size={17} /> },
+    { to: "/giang-vien/lop-truc-tiep", label: "Lớp học trực tiếp", icon: <Radio size={17} /> },
+    { to: "/giang-vien/theo-doi", label: "Theo dõi & bảng điểm", icon: <Users size={17} /> },
+    { to: "/giang-vien/phuc-khao", label: "Yêu cầu phúc khảo", icon: <MessageSquareWarning size={17} /> },
+  ],
+  "truong-nhom-hp": [
+    { to: "/truong-nhom-hp/tong-quan", label: "Tổng quan", icon: <LayoutGrid size={17} /> },
+    { to: "/truong-nhom-hp/chuan-hoa", label: "Chuẩn hoá", icon: <ClipboardCheck size={17} /> },
+  ],
+  "truong-khoa": [
+    { to: "/truong-khoa/tong-quan", label: "Tổng quan khoa", icon: <Building2 size={17} /> },
+    { to: "/truong-khoa/hoc-phan", label: "Học phần", icon: <Library size={17} /> },
+  ],
+  admin: [{ to: "/admin/tai-khoan", label: "Quản lý tài khoản", icon: <Users size={17} /> }],
+};
+
+const PREFIX: Record<Role, string> = {
+  "sinh-vien": "/sinh-vien",
+  "giang-vien": "/giang-vien",
+  "truong-nhom-hp": "/truong-nhom-hp",
+  "truong-khoa": "/truong-khoa",
+  admin: "/admin",
+};
+
+/** Guards a role's area: not logged in → đăng nhập, first login → đặt mật khẩu mới, wrong role → own home. */
+export function RoleLayout({ role }: { role: Role }) {
+  const { account, ready } = useAccount();
+  if (!ready) return <div className="spinner">Đang tải…</div>;
+  if (!account) return <Navigate to="/dang-nhap" replace />;
+  if (account.mustChange) return <Navigate to="/dat-mat-khau" replace />;
+  if (account.role !== role) return <Navigate to={ROLE_HOME[account.role]} replace />;
+  return <Shell role={role} />;
+}
+
+function Shell({ role }: { role: Role }) {
+  const { account, logout } = useAccount();
+  const navigate = useNavigate();
+  const [menu, setMenu] = useState(false);
+  const [panel, setPanel] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const [notes, setNotes] = useState<NotificationList>({ unread: 0, items: [] });
+  const [appeals, setAppeals] = useState<number>();
+
+  const loadNotes = () => authApi.notifications().then(setNotes).catch(() => undefined);
   useEffect(() => {
-    setPopup(location.state?.notifications ? "notifications" : null);
-    setOpen(false);
-  }, [location.key]);
+    loadNotes();
+    const timer = setInterval(loadNotes, 30000);
+    return () => clearInterval(timer);
+  }, []);
   useEffect(() => {
-    if (!popup) return;
-    const dismiss = (event: PointerEvent) => {
-      const target = event.target;
-      if (
-        target instanceof Element &&
-        target
-          .closest("[data-header-menu]")
-          ?.getAttribute("data-header-menu") !== popup
-      )
-        setPopup(null);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        headerRef.current
-          ?.querySelector<HTMLButtonElement>(
-            `button[aria-controls="${popup}-panel"]`,
-          )
-          ?.focus();
-        setPopup(null);
-      }
-    };
-    document.addEventListener("pointerdown", dismiss);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [popup]);
+    if (role === "giang-vien") lecturerApi.pendingAppeals().then(setAppeals).catch(() => undefined);
+  }, [role, notes.unread]);
+
+  const items = NAV[role].map((item) => (item.to.endsWith("phuc-khao") ? { ...item, count: appeals } : item));
+
   return (
-    <div
-      className={`app ${teacher ? "teacher-workspace" : "student-workspace"}`}
-    >
-      <a href="#main" className="skip-link">
-        Đến nội dung chính
-      </a>
-      {open && (
-        <button
-          className="sidebar-overlay"
-          aria-label="Đóng menu"
-          onClick={() => setOpen(false)}
-        />
-      )}
-      <aside
-        className={`sidebar ${open ? "is-open" : ""}`}
-        data-figma="Sidebar"
-      >
-        <div className="brand">
-          <img src="/brand/vju-long.jpg" alt="Vietnam Japan University" />
-          <button
-            className="mobile-only icon-button"
-            aria-label="Đóng điều hướng"
-            onClick={() => setOpen(false)}
-          >
-            <X size={20} />
-          </button>
-        </div>
-        <div className="workspace-label">
-          <span className="workspace-mark">
-            <GraduationCap size={18} />
+    <div className="shell">
+      <header className="topbar">
+        <a className="brand" href={ROLE_HOME[role]}>
+          <img src="/brand/vju-seal.jpeg" alt="" />
+          VJU Learning
+        </a>
+        <div className="spacer" />
+        <button className="bell" onClick={() => setPanel(true)} aria-label="Thông báo">
+          <Bell size={20} />
+          {notes.unread > 0 && <span className="dot" />}
+        </button>
+        <button className="account-chip" onClick={() => setMenu((m) => !m)}>
+          <span className="avatar">{initials(account?.name)}</span>
+          <span className="who">
+            <span className="strong">{account?.name}</span>
+            <small>{role === "sinh-vien" ? `${account?.id} · ${account?.roleLabel}` : account?.roleLabel}</small>
           </span>
-          <div>
-            <strong>VJU Learning</strong>
-            <small>
-              {teacher ? "Không gian giảng dạy" : "Không gian học tập"}
-            </small>
-          </div>
-        </div>
-        <div className="semester-selector">
-          <CalendarDays size={16} />
-          <span>Học kỳ I · 2026–2027</span>
-          <ChevronDown size={14} />
-        </div>
-        <nav aria-label="Điều hướng chính">
-          <span className="nav-label">{teacher ? "GIẢNG DẠY" : "HỌC TẬP"}</span>
-          {nav.map(([path, label, Icon]) => (
-            <NavLink
-              key={path}
-              to={`/${role}/${path}`}
-              onClick={() => setOpen(false)}
-              className={({ isActive }) =>
-                `nav-item ${isActive ? "active" : ""}`
-              }
-            >
-              <Icon size={19} />
-              <span>{label}</span>
-              {path === "bai-tap" && (
-                <b className="nav-count">{data.assignments.length}</b>
-              )}
-            </NavLink>
-          ))}
-          <span className="nav-label nav-space">TIỆN ÍCH</span>
-          <NavLink
-            className="nav-item"
-            to={`/${role}/tro-ly-ai`}
-            onClick={() => setOpen(false)}
-          >
-            <Sparkles size={19} />
-            <span>Trợ lý AI</span>
-          </NavLink>
-          {!teacher && (
-            <NavLink
-              className="nav-item"
-              to="/sinh-vien/luyen-tap"
-              onClick={() => setOpen(false)}
-            >
-              <ListChecks size={19} />
-              <span>Luyện tập</span>
-            </NavLink>
-          )}
-          {!teacher && (
-            <NavLink
-              className="nav-item"
-              to="/sinh-vien/on-tap"
-              onClick={() => setOpen(false)}
-            >
-              <BookOpen size={19} />
-              <span>Ôn tập</span>
-            </NavLink>
-          )}
-          <NavLink
-            className="nav-item"
-            to={`/${role}/tai-lieu`}
-            onClick={() => setOpen(false)}
-          >
-            <FolderOpen size={19} />
-            <span>Tài liệu tham khảo</span>
-          </NavLink>
-          <NavLink
-            className="nav-item"
-            to={`/${role}/phan-hoi`}
-            onClick={() => setOpen(false)}
-          >
-            <CircleHelp size={19} />
-            <span>Phản hồi & hỗ trợ</span>
-          </NavLink>
-          {teacher && (
-            <NavLink
-              className="nav-item"
-              to="/giang-vien/phuc-khao"
-              onClick={() => setOpen(false)}
-            >
-              <Settings2 size={19} />
-              <span>Yêu cầu phúc khảo</span>
-            </NavLink>
-          )}
-        </nav>
-        <div className="sidebar-bottom">
-          <Link
-            to={`/${role}/ho-so`}
-            className="user-block"
-            onClick={() => setOpen(false)}
-          >
-            <span className="avatar">{teacher ? "MA" : "QA"}</span>
-            <div>
-              <strong>
-                {teacher ? data.teacherProfile.name : data.profile.name}
-              </strong>
-              <small>{teacher ? "Giảng viên" : "23110149 · Sinh viên"}</small>
-            </div>
-            <ChevronDown size={15} />
-          </Link>
-        </div>
-      </aside>
-      <div className="app-main">
-        <header className="topbar" data-figma="Topbar" ref={headerRef}>
-          <div className="breadcrumb">
+          <ChevronDown size={16} />
+        </button>
+        {menu && (
+          <div className="menu" onMouseLeave={() => setMenu(false)}>
             <button
-              className="mobile-only icon-button"
-              aria-label="Mở menu"
-              onClick={() => setOpen(true)}
-            >
-              <Menu size={21} />
-            </button>
-            <div className="section-menu" data-header-menu="navigation">
-              <button
-                className="section-switch"
-                aria-label={`Chuyển mục: ${title}`}
-                aria-expanded={popup === "navigation"}
-                aria-controls="navigation-panel"
-                onClick={() =>
-                  setPopup(popup === "navigation" ? null : "navigation")
-                }
-              >
-                <span>{title}</span>
-                <ChevronDown size={15} />
-              </button>
-              {popup === "navigation" && (
-                <nav
-                  className="dropdown quick-nav"
-                  id="navigation-panel"
-                  aria-label="Di chuyển nhanh"
-                >
-                  {shortcuts.map(([path, label]) => (
-                    <Link
-                      key={path}
-                      to={`/${role}/${path}`}
-                      aria-current={path === section ? "page" : undefined}
-                      onClick={() => setPopup(null)}
-                    >
-                      {label}
-                    </Link>
-                  ))}
-                </nav>
-              )}
-            </div>
-          </div>
-          <div className="topbar-actions">
-            <form
-              className="global-search"
-              onSubmit={(e) => {
-                e.preventDefault();
-                navigate(
-                  `/${role}/${teacher ? "lop-hoc" : "khoa-hoc"}?q=${encodeURIComponent(search)}`,
-                );
+              onClick={() => {
+                setMenu(false);
+                navigate(`${PREFIX[role]}/ho-so`);
               }}
             >
-              <Search size={16} />
-              <input
-                aria-label="Tìm khóa học"
-                placeholder="Tìm khóa học…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              <kbd>↵</kbd>
-            </form>
-            <div className="notification-menu" data-header-menu="notifications">
-              <button
-                className="icon-button notification-button"
-                aria-label="Thông báo"
-                aria-expanded={popup === "notifications"}
-                aria-controls="notifications-panel"
-                onClick={() =>
-                  setPopup(popup === "notifications" ? null : "notifications")
-                }
-              >
-                <Bell size={20} />
-                {!noticesRead && <i />}
-              </button>
-              {popup === "notifications" && (
-                <div
-                  className="dropdown notification-popover"
-                  id="notifications-panel"
-                  role="dialog"
-                  aria-label="Thông báo"
-                >
-                  <div className="notification-popover-heading">
-                    <h2>Thông báo</h2>
-                    <button
-                      className="icon-button"
-                      aria-label="Đóng bảng thông báo"
-                      onClick={() => setPopup(null)}
-                    >
-                      <X size={17} />
-                    </button>
-                  </div>
-                  <button
-                    className="text-link mark-notices"
-                    disabled={noticesRead}
-                    onClick={() =>
-                      setData((d) => ({
-                        ...d,
-                        [teacher ? "readTeacherNotices" : "readNotices"]: true,
-                      }))
-                    }
-                  >
-                    <CheckCheck size={16} />
-                    Đánh dấu đã đọc
-                  </button>
-                  <div className="notification-popover-list">
-                    {notices.map((notice, i) => (
-                      <Link
-                        key={i}
-                        className="notice-preview-row"
-                        to={`/${role}/${teacher ? ["cham-bai", "phan-hoi", "lop-hoc"][i] ?? "tong-quan" : "tu-hoc"}`}
-                        onClick={() => setPopup(null)}
-                      >
-                        <span className="task-icon">
-                          <Bell size={17} />
-                        </span>
-                        <span>
-                          <strong>{notice}</strong>
-                          <small>Cập nhật từ lớp học</small>
-                        </span>
-                        {!noticesRead && <i className="small-dot" />}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-            <div className="role-menu" data-header-menu="account">
-              <button
-                className="role-switch"
-                aria-label="Tài khoản"
-                aria-expanded={popup === "account"}
-                aria-controls="account-panel"
-                onClick={() => setPopup(popup === "account" ? null : "account")}
-              >
-                Tài khoản
-                <ChevronDown size={14} />
-              </button>
-              {popup === "account" && (
-                <div className="dropdown account-dropdown" id="account-panel">
-                  <span>
-                    {teacher ? data.teacherProfile.name : data.profile.name}
-                  </span>
-                  <Link
-                    to={`/${role}/ho-so`}
-                    onClick={() => {
-                      setPopup(null);
-                      setOpen(false);
-                    }}
-                  >
-                    Hồ sơ cá nhân
-                  </Link>
-                  {teacher && <Link to="/giang-vien/ket-noi-agent" onClick={() => { setPopup(null); setOpen(false); }}>Kết nối agent AI</Link>}
-                  <Link
-                    to="/doi-mat-khau"
-                    onClick={() => {
-                      setPopup(null);
-                      setOpen(false);
-                    }}
-                  >
-                    Đổi mật khẩu
-                  </Link>
-                  <Link
-                    to="/dang-nhap"
-                    onClick={() => {
-                      setPopup(null);
-                      signOut();
-                    }}
-                  >
-                    <LogOut size={15} />
-                    Đăng xuất
-                  </Link>
-                </div>
-              )}
-            </div>
+              <UserRound size={16} /> Hồ sơ cá nhân
+            </button>
+            <button
+              onClick={() => {
+                setMenu(false);
+                setChanging(true);
+              }}
+            >
+              <KeyRound size={16} /> Đổi mật khẩu
+            </button>
+            <button
+              onClick={() => {
+                logout();
+                navigate("/dang-nhap");
+              }}
+            >
+              <LogOut size={16} /> Đăng xuất
+            </button>
           </div>
-        </header>
-        <main id="main" className="page-content" key={location.pathname}>
-          <Outlet />
-        </main>
-        <footer className="app-footer">
-          <span>VJU Learning · Cùng học, cùng tiến bộ.</span>
-        </footer>
-      </div>
+        )}
+      </header>
+      <nav className="sidebar" aria-label="Điều hướng">
+        {items.map((item) => (
+          <NavLink key={item.to} to={item.to} className={({ isActive }) => (isActive ? "active" : "")}>
+            {item.icon}
+            {item.label}
+            {item.count ? <span className="count">{item.count}</span> : null}
+          </NavLink>
+        ))}
+      </nav>
+      <main className="content">
+        <Outlet />
+      </main>
+      <footer className="foot">VJU Learning · Cùng học, cùng tiến bộ.</footer>
+      {panel && (
+        <NotificationPanel
+          notes={notes}
+          onClose={() => setPanel(false)}
+          onChanged={loadNotes}
+          onOpen={(link) => {
+            setPanel(false);
+            if (link) navigate(link);
+          }}
+        />
+      )}
+      {changing && <ChangePassword onClose={() => setChanging(false)} />}
     </div>
+  );
+}
+
+/** Bảng "Thông báo" mở từ chuông (mục 1.4, Hình 8). */
+function NotificationPanel({
+  notes,
+  onClose,
+  onChanged,
+  onOpen,
+}: {
+  notes: NotificationList;
+  onClose: () => void;
+  onChanged: () => void;
+  onOpen: (link?: string) => void;
+}) {
+  const { run } = useAction();
+  return (
+    <Drawer
+      title="Thông báo"
+      onClose={onClose}
+      footer={
+        <button
+          className="btn"
+          disabled={notes.unread === 0}
+          onClick={() => run(async () => {
+            await authApi.readAll();
+            onChanged();
+          })}
+        >
+          Đánh dấu đã đọc
+        </button>
+      }
+    >
+      {notes.items.length === 0 && <p className="muted">Chưa có thông báo nào.</p>}
+      <div className="stack">
+        {notes.items.map((n) => (
+          <button
+            key={n.id}
+            className="card click"
+            style={{ textAlign: "left", padding: "12px 14px" }}
+            onClick={async () => {
+              if (!n.read) await authApi.read(n.id).catch(() => undefined);
+              onChanged();
+              onOpen(n.link);
+            }}
+          >
+            <div className="row between">
+              <span className="small muted">{n.category}</span>
+              {!n.read && <span className="feedback-dot" aria-label="Chưa đọc" />}
+            </div>
+            <div className={n.read ? "" : "strong"}>{n.message}</div>
+            <div className="small muted">{ago(n.createdAt)}</div>
+          </button>
+        ))}
+      </div>
+    </Drawer>
+  );
+}
+
+function ChangePassword({ onClose }: { onClose: () => void }) {
+  const { setAccount } = useAccount();
+  const { run, busy } = useAction();
+  const [oldPassword, setOld] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const mismatch = again.length > 0 && next !== again;
+  return (
+    <Modal title="Đổi mật khẩu" onClose={onClose}>
+      <div className="stack mt">
+        <Field label="Mật khẩu hiện tại">
+          <input className="input" type="password" value={oldPassword} onChange={(e) => setOld(e.target.value)} />
+        </Field>
+        <Field label="Mật khẩu mới" hint="Ít nhất 8 ký tự.">
+          <input className="input" type="password" value={next} onChange={(e) => setNext(e.target.value)} />
+        </Field>
+        <Field label="Nhập lại mật khẩu" error={mismatch ? "Mật khẩu nhập lại chưa khớp." : undefined}>
+          <input className={`input ${mismatch ? "invalid" : ""}`} type="password" value={again} onChange={(e) => setAgain(e.target.value)} />
+        </Field>
+      </div>
+      <div className="actions">
+        <button className="btn" onClick={onClose}>
+          Hủy
+        </button>
+        <button
+          className="btn primary"
+          disabled={busy || !oldPassword || next.length < 8 || mismatch || !again}
+          onClick={async () => {
+            const account = await run(() => authApi.changePassword(next, again, oldPassword), "Đã đổi mật khẩu");
+            if (account) {
+              setAccount(account);
+              onClose();
+            }
+          }}
+        >
+          Lưu mật khẩu
+        </button>
+      </div>
+    </Modal>
   );
 }
