@@ -10,8 +10,6 @@ import vn.edu.vju.lms.service.TrackingService;
 import vn.edu.vju.lms.wrapper.AssessmentWrappers.AppealResponseRequest;
 import vn.edu.vju.lms.wrapper.AssessmentWrappers.AppealView;
 import vn.edu.vju.lms.wrapper.AssessmentWrappers.AttemptView;
-import vn.edu.vju.lms.wrapper.AssessmentWrappers.EssayApproveRequest;
-import vn.edu.vju.lms.wrapper.AssessmentWrappers.EssayReviewItem;
 import vn.edu.vju.lms.wrapper.CourseWrappers.CountResult;
 import vn.edu.vju.lms.wrapper.CourseWrappers.CourseCard;
 import vn.edu.vju.lms.wrapper.TrackingWrappers.GradebookView;
@@ -63,16 +61,6 @@ public class LecturerRestImpl implements LecturerRest {
         return ResponseEntity.ok(tracking.student(courseId, studentId));
     }
 
-    @Override
-    public ResponseEntity<List<EssayReviewItem>> essayReviews(String courseId) {
-        return ResponseEntity.ok(assessment.essayReviews(courseId));
-    }
-
-    @Override
-    public ResponseEntity<Void> approveEssay(String attemptId, EssayApproveRequest request) {
-        assessment.approveEssay(attemptId, request.questionId(), request.points());
-        return ResponseEntity.noContent().build();
-    }
 
     @Override
     public ResponseEntity<AttemptView> attempt(String attemptId) {

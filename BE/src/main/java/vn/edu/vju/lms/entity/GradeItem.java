@@ -1,16 +1,19 @@
 package vn.edu.vju.lms.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
  * Grade of one question inside an attempt, stored as JSON on the attempt row.
- * status: CORRECT, PARTIAL, WRONG, or PENDING for an essay whose AI draft the lecturer has not approved yet.
+ * status: CORRECT, PARTIAL or WRONG. An essay's AI grade is official at once; manual marks a grade the lecturer set
+ * while answering an appeal, which no automatic regrade overwrites.
  */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class GradeItem {
 
     private double points;
@@ -19,10 +22,11 @@ public class GradeItem {
 
     private String status;
 
-    /** AI draft for an essay; counts as "tạm tính" until the lecturer approves it. */
-    private Double aiDraft;
+    /** Points the AI gave an essay (kept for reference after a manual regrade). */
+    private Double aiPoints;
 
+    /** The AI's short explanation of an essay grade, shown to the student and to the lecturer handling an appeal. */
     private String aiComment;
 
-    private boolean approved;
+    private boolean manual;
 }

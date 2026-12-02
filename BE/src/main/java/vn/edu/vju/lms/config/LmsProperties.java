@@ -17,6 +17,7 @@ public class LmsProperties {
     private Storage storage = new Storage();
     private Ai ai = new Ai();
     private Seed seed = new Seed();
+    private Mcp mcp = new Mcp();
 
     public java.time.ZoneId zone() {
         return timeZone == null || timeZone.isBlank() ? java.time.ZoneId.systemDefault() : java.time.ZoneId.of(timeZone);
@@ -37,6 +38,17 @@ public class LmsProperties {
     public static class Storage {
         private String root = "./private_media";
         private long maxMb = 50;
+    }
+
+    /** The MCP service (MCP/) that lets a lecturer's AI application work on their courses. */
+    @Data
+    public static class Mcp {
+        /** Public HTTPS origin of the MCP service, shown to lecturers as the address to add in their AI app. */
+        private String publicUrl = "";
+        /** Shared secret (32+ characters) the MCP service sends to /internal/agent/**; blank disables those paths. */
+        private String internalKey = "";
+        /** A connection that is not refreshed for this many days expires; every refresh starts the count again. */
+        private long grantIdleDays = 90;
     }
 
     @Data

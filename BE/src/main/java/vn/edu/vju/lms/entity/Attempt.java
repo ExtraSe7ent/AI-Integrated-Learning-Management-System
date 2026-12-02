@@ -58,5 +58,4 @@ public class Attempt {
 
     private Double maxScore;
 
-    private boolean pendingReview;
 }

@@ -146,8 +146,7 @@ public class AppealServiceImpl implements AppealService {
         }
         Map<String, GradeItem> results = new LinkedHashMap<>(attempt.getResults());
         results.put(appeal.getQuestionId(), new GradeItem(request.newPoints(), max,
-                AssessmentGrader.statusFor(request.newPoints(), max),
-                item == null || item.getAiDraft() == null ? request.newPoints() : item.getAiDraft(),
+                AssessmentGrader.statusFor(request.newPoints(), max), item == null ? null : item.getAiPoints(),
                 item == null ? null : item.getAiComment(), true));
         attempt.setResults(results);
         AssessmentGrader.total(attempt);
@@ -191,12 +190,14 @@ public class AppealServiceImpl implements AppealService {
         Question q = questionDao.findById(a.getQuestionId()).orElse(null);
         Attempt attempt = attemptDao.findById(a.getAttemptId()).orElse(null);
         List<String> answer = attempt == null ? List.of() : attempt.getAnswers().getOrDefault(a.getQuestionId(), List.of());
+        GradeItem aiItem = attempt == null ? null : attempt.getResults().get(a.getQuestionId());
         return new AppealView(a.getId(), a.getAttemptId(), attempt == null ? 1 : attempt.getNumber(), lesson.getId(),
                 lesson.getTitle(), course.getId(), course.getCode(), course.getName(), a.getStudentId(),
                 cards.name(a.getStudentId()), a.getQuestionId(), a.getQuestionNumber(), q == null ? null : q.getType(),
                 q == null ? null : q.getContent(), q == null ? List.of() : q.getOptions(), answer,
                 q == null ? List.of() : AssessmentGrader.correctAnswer(q), a.getReason(), a.getStatus(), a.getOldPoints(),
                 a.getNewPoints(), a.getMaxPoints(), a.getOldTotal(), a.getNewTotal(), a.getResponse(), a.getCreatedAt(),
-                a.getRespondedAt(), cards.name(a.getRespondedBy()));
+                a.getRespondedAt(), cards.name(a.getRespondedBy()), aiItem == null ? null : aiItem.getAiComment(),
+                aiItem == null ? null : aiItem.getAiPoints());
     }
 }

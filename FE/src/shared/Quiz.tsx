@@ -77,7 +77,6 @@ export const STATUS_LABEL: Record<string, string> = {
   CORRECT: "Đúng",
   PARTIAL: "Đúng một phần",
   WRONG: "Sai",
-  PENDING: "Chờ giảng viên duyệt",
 };
 
 export function answered(value?: string[]) {
@@ -86,7 +85,7 @@ export function answered(value?: string[]) {
 
 /** "Chi tiết bài làm": đáp án đã chọn, đáp án đúng, điểm đạt được (Hình 18). */
 export function ReviewItem({ item }: { item: QuestionReview }) {
-  const tone = item.status === "CORRECT" ? "green" : item.status === "PARTIAL" || item.status === "PENDING" ? "amber" : "red";
+  const tone = item.status === "CORRECT" ? "green" : item.status === "PARTIAL" ? "amber" : "red";
   const show = (values: string[]) =>
     item.type === "MCQ"
       ? values.map((v) => `${letters[Number(v)]}. ${item.options?.[Number(v)] ?? ""}`).join(", ")
@@ -131,7 +130,14 @@ export function ReviewItem({ item }: { item: QuestionReview }) {
           </div>
         </div>
       )}
-      {item.aiComment && <div className="notice blue mt">{item.aiComment}</div>}
+      {item.aiComment && (
+        <div className="notice blue mt">
+          <div>
+            <div className="small strong">Nhận xét của AI</div>
+            {item.aiComment}
+          </div>
+        </div>
+      )}
       {item.explanation && (
         <div className="notice mt">
           <div>

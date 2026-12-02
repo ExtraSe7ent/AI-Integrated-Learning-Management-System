@@ -254,7 +254,7 @@ function Intro({ data, busy, onStart }: { data: PostClassView; busy: boolean; on
           <li>Đáp án được lưu tự động.</li>
           <li>Được làm lại nhiều lần nhưng chỉ lượt đầu tiên tính điểm.</li>
           <li>Câu chưa trả lời khi hết giờ bị 0 điểm.</li>
-          <li>Phần tự luận do AI chấm nháp, giảng viên duyệt trước khi công bố.</li>
+          <li>Phần tự luận do AI chấm theo đáp án mẫu và là điểm chính thức; nếu thấy chưa chính xác, hãy gửi phúc khảo.</li>
         </ul>
         {data.lockReason ? (
           <div className="notice mt">
@@ -402,7 +402,7 @@ function Summary({
             <CheckCircle2 size={16} />
             <div className="grow">
               Điểm bạn đạt được ở lượt {justSubmitted.number} là {num(justSubmitted.score)} / {num(justSubmitted.maxScore)}
-              {justSubmitted.provisional ? " (tạm tính, chờ giảng viên duyệt phần tự luận)" : ""}.
+              .
             </div>
             <button className="btn sm" onClick={() => onDetail(justSubmitted.id)}>
               Xem chi tiết
@@ -435,7 +435,6 @@ function Summary({
                         <span className="strong">
                           {num(a.score)} / {num(a.maxScore)}
                         </span>
-                        {a.provisional && <div className="small muted">tạm tính</div>}
                         {a.previousScore !== undefined && <div className="small muted">Trước đó {num(a.previousScore)}</div>}
                       </td>
                       <td style={{ textAlign: "right" }}>
@@ -582,7 +581,6 @@ export function AttemptDetail({ id, onBack, load = studentApi.attempt }: { id: s
           <div className="strong">Chi tiết bài làm · Lượt {data.number}</div>
           <div className="small muted">
             {num(data.score)} / {num(data.maxScore)}
-            {data.provisional ? " · tạm tính" : ""}
           </div>
         </div>
         <div className="qnums">

@@ -74,7 +74,7 @@ export function ResultsBody({ data }: { data: ResultsView }) {
                 <tr key={a.lessonId}>
                   <td>{a.title}</td>
                   <td>
-                    <span className={`badge ${a.status === "Đã chấm" ? "green" : a.status === "Tạm tính" ? "amber" : ""}`}>{a.status}</span>
+                    <span className={`badge ${a.status === "Đã chấm" ? "green" : ""}`}>{a.status}</span>
                   </td>
                   <td className="strong">{a.score === undefined ? "" : num(a.score, 1)}</td>
                 </tr>

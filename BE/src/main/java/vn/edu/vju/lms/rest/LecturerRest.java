@@ -15,8 +15,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import vn.edu.vju.lms.wrapper.AssessmentWrappers.AppealResponseRequest;
 import vn.edu.vju.lms.wrapper.AssessmentWrappers.AppealView;
 import vn.edu.vju.lms.wrapper.AssessmentWrappers.AttemptView;
-import vn.edu.vju.lms.wrapper.AssessmentWrappers.EssayApproveRequest;
-import vn.edu.vju.lms.wrapper.AssessmentWrappers.EssayReviewItem;
 import vn.edu.vju.lms.wrapper.CourseWrappers.CountResult;
 import vn.edu.vju.lms.wrapper.CourseWrappers.CourseCard;
 import vn.edu.vju.lms.wrapper.TrackingWrappers.GradebookView;
@@ -55,13 +53,6 @@ public interface LecturerRest {
     @GetMapping("/courses/{courseId}/students/{studentId}")
     ResponseEntity<StudentDetail> student(@PathVariable String courseId, @PathVariable String studentId);
 
-    @Operation(summary = "Câu tự luận chờ duyệt điểm AI chấm nháp")
-    @GetMapping("/courses/{courseId}/essay-reviews")
-    ResponseEntity<List<EssayReviewItem>> essayReviews(@PathVariable String courseId);
-
-    @Operation(summary = "Duyệt điểm câu tự luận")
-    @PostMapping("/attempts/{attemptId}/essay-approve")
-    ResponseEntity<Void> approveEssay(@PathVariable String attemptId, @Valid @RequestBody EssayApproveRequest request);
 
     @Operation(summary = "Xem một bài làm của sinh viên")
     @GetMapping("/attempts/{attemptId}")

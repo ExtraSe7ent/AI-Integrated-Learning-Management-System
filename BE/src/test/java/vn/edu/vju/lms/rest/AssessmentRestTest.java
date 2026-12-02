@@ -36,8 +36,10 @@ class AssessmentRestTest extends AbstractApiTest {
         assertThat(review.get(0).path("status").asText()).isEqualTo("CORRECT");
         assertThat(review.get(1).path("status").asText()).isEqualTo("PARTIAL");
         assertThat(review.get(1).path("points").asDouble()).isEqualTo(1.5);
-        assertThat(review.get(2).path("status").asText()).isEqualTo("PENDING");
-        assertThat(result.path("provisional").asBoolean()).isTrue();
+        // The AI grade of the essay is official at once, with its reasoning shown to the student.
+        assertThat(review.get(2).path("status").asText()).isIn("CORRECT", "PARTIAL", "WRONG");
+        assertThat(review.get(2).path("aiComment").asText()).contains("phúc khảo");
+        assertThat(result.has("provisional")).isFalse();
         double official = result.path("score").asDouble();
         mvc.perform(post("/api/student/attempts/" + id + "/submit").headers(auth(STUDENT))).andExpect(status().isBadRequest());
 
@@ -100,13 +102,25 @@ class AssessmentRestTest extends AbstractApiTest {
     }
 
     @Test
-    void lecturerApprovesAiDraftOfAnEssay() throws Exception {
-        String course = courseId(LECTURER, "/api/lecturer/courses", "CSE301");
-        var items = getAs(LECTURER, "/api/lecturer/courses/" + course + "/essay-reviews");
-        assertThat(items.size()).isGreaterThan(0);
-        JsonNode item = items.get(items.size() - 1);
-        call(LECTURER, post("/api/lecturer/attempts/" + item.path("attemptId").asText() + "/essay-approve").contentType(JSON)
-                .content(json(Map.of("questionId", item.path("questionId").asText(), "points", 4))));
-        assertThat(getAs(LECTURER, "/api/lecturer/courses/" + course + "/essay-reviews").size()).isEqualTo(items.size() - 1);
+    void essayIsRegradedByHandOnlyThroughAnAppeal() throws Exception {
+        String student = "23110152";
+        String lesson = cse301Lesson(1);
+        String attempt = getAs(student, "/api/student/lessons/" + lesson + "/post-class").path("attempts").get(0).path("id").asText();
+        JsonNode essay = null;
+        for (JsonNode item : getAs(student, "/api/student/attempts/" + attempt).path("review")) {
+            if ("ESSAY".equals(item.path("type").asText())) {
+                essay = item;
+            }
+        }
+        assertThat(essay).isNotNull();
+        String appeal = postAs(student, "/api/student/attempts/" + attempt + "/appeals",
+                Map.of("questionId", essay.path("questionId").asText(), "reason", "Em đã nêu đủ các endpoint.")).path("id").asText();
+        JsonNode detail = getAs(LECTURER, "/api/lecturer/appeals/" + appeal);
+        assertThat(detail.path("aiComment").asText()).isNotBlank();
+        assertThat(detail.path("aiPoints").asDouble()).isEqualTo(essay.path("points").asDouble());
+        postAs(LECTURER, "/api/lecturer/appeals/" + appeal + "/respond", Map.of("newPoints", 4, "response", "Bài làm đủ ý, chấm lại 4 điểm."));
+        JsonNode after = getAs(student, "/api/student/attempts/" + attempt).path("review").get(essay.path("number").asInt() - 1);
+        assertThat(after.path("points").asDouble()).isEqualTo(4.0);
+        assertThat(after.path("status").asText()).isEqualTo("CORRECT");
     }
 }

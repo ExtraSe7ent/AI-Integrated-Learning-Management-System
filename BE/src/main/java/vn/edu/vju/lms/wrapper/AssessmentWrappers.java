@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
-/** Pre-class and post-class exercises, results, appeals and essay review (mục 2.4 – 2.7, 3.9). */
+/** Pre-class and post-class exercises, results and appeals (mục 2.4 – 2.7, 3.9). */
 public final class AssessmentWrappers {
 
     private AssessmentWrappers() {
@@ -26,7 +26,7 @@ public final class AssessmentWrappers {
     }
 
     public record AttemptSummary(String id, int number, boolean official, Instant startedAt, Instant submittedAt,
-            Double score, Double maxScore, boolean provisional, Double previousScore, String appealStatus,
+            Double score, Double maxScore, Double previousScore, String appealStatus,
             String appealId) {
     }
 
@@ -42,8 +42,7 @@ public final class AssessmentWrappers {
 
     public record AttemptView(String id, String lessonId, String phase, int number, boolean official,
             Instant startedAt, Instant deadlineAt, Instant submittedAt, List<StudentQuestion> questions,
-            Map<String, List<String>> answers, Double score, Double maxScore, boolean provisional,
-            List<QuestionReview> review) {
+            Map<String, List<String>> answers, Double score, Double maxScore, List<QuestionReview> review) {
     }
 
     public record AppealRequest(@NotBlank String questionId, @NotBlank String reason) {
@@ -54,17 +53,12 @@ public final class AssessmentWrappers {
             String questionId, int questionNumber, String questionType, String questionContent,
             List<String> questionOptions, List<String> studentAnswer, List<String> correctAnswer, String reason,
             String status, Double oldPoints, Double newPoints, Double maxPoints, Double oldTotal, Double newTotal,
-            String response, Instant createdAt, Instant respondedAt, String respondedByName) {
+            String response, Instant createdAt, Instant respondedAt, String respondedByName, String aiComment,
+            Double aiPoints) {
     }
 
     public record AppealResponseRequest(@NotNull Double newPoints, @NotBlank String response) {
     }
 
-    public record EssayReviewItem(String attemptId, String studentId, String studentName, String lessonId,
-            String lessonTitle, String questionId, int questionNumber, String content, String answer,
-            String sampleAnswer, Double aiDraft, String aiComment, double max) {
-    }
 
-    public record EssayApproveRequest(@NotBlank String questionId, @NotNull Double points) {
-    }
 }

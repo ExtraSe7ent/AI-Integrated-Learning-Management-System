@@ -255,7 +255,7 @@ public class StudyServiceImpl implements StudyService {
             List<Question> post = data.questions(lesson.getId(), LearningMetrics.POST);
             if (!post.isEmpty()) {
                 var official = data.official(lesson.getId(), studentId).filter(a -> a.getSubmittedAt() != null);
-                String status = official.map(a -> a.isPendingReview() ? "Tạm tính" : "Đã chấm")
+                String status = official.map(a -> "Đã chấm")
                         .orElse(!metrics.postOpen(lesson, now) ? "Chưa mở" : metrics.postClosed(lesson, now) ? "Không nộp" : "Chưa làm");
                 String title = StringUtils.hasText(lesson.getPostTitle()) ? lesson.getPostTitle() : lesson.getTitle();
                 assignments.add(new AssignmentRow(lesson.getId(), title, data.score10(lesson.getId(), studentId).orElse(null), status));

@@ -49,15 +49,30 @@ class GradingRulesTest {
     }
 
     @Test
-    void essayGetsAProvisionalDraftUntilApproved() {
+    void essayAiGradeIsOfficialAndAManualRegradeIsKept() {
         Question q = question("ESSAY", 4);
         q.setContent("Thiết kế endpoint mượn sách");
         q.setSampleAnswer("POST loans mượn sách PATCH loans trả sách");
-        GradeItem draft = grader.grade(q, List.of("POST loans để mượn sách và PATCH loans để trả sách"), null);
-        assertThat(draft.getStatus()).isEqualTo(AssessmentGrader.PENDING);
-        assertThat(draft.isApproved()).isFalse();
-        assertThat(draft.getPoints()).isBetween(0.0, 4.0);
+        GradeItem graded = grader.grade(q, List.of("POST loans để mượn sách và PATCH loans để trả sách"), null);
+        assertThat(graded.getStatus()).isEqualTo(AssessmentGrader.statusFor(graded.getPoints(), 4));
+        assertThat(graded.getAiPoints()).isEqualTo(graded.getPoints());
+        assertThat(graded.isManual()).isFalse();
+        assertThat(graded.getPoints()).isBetween(0.0, 4.0);
         assertThat(grader.grade(q, List.of(""), null).getPoints()).isZero();
+        GradeItem regraded = new GradeItem(4, 4, AssessmentGrader.CORRECT, graded.getAiPoints(), graded.getAiComment(), true);
+        assertThat(grader.grade(q, List.of("bất kỳ"), regraded)).isSameAs(regraded);
+    }
+
+    @Test
+    void ruleBasedEssayGradeRewardsAnAnswerThatCoversTheKeyIdeas() {
+        Question q = question("ESSAY", 4);
+        q.setContent("Thiết kế các endpoint cho chức năng mượn và trả sách.");
+        q.setSampleAnswer("POST /loans để tạo phiếu mượn sách; PATCH /loans/{id} để trả sách và cập nhật trạng thái; "
+                + "GET /loans để xem danh sách phiếu mượn. Dùng danh từ cho tài nguyên, phương thức HTTP thể hiện thao tác.");
+        double good = grader.grade(q, List.of("POST /loans để mượn sách, PATCH /loans/{id} để trả sách, GET /loans xem danh sách"), null).getPoints();
+        double weak = grader.grade(q, List.of("Dùng GET để lấy sách"), null).getPoints();
+        assertThat(good).isGreaterThanOrEqualTo(2.5);
+        assertThat(weak).isLessThan(good);
     }
 
     @Test

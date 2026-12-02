@@ -28,12 +28,10 @@ import vn.edu.vju.lms.security.AccessPolicy;
 import vn.edu.vju.lms.security.UserPrincipal;
 import vn.edu.vju.lms.service.AssessmentGrader;
 import vn.edu.vju.lms.service.AssessmentService;
-import vn.edu.vju.lms.service.CourseCards;
 import vn.edu.vju.lms.service.LearningMetrics;
 import vn.edu.vju.lms.service.NotificationService;
 import vn.edu.vju.lms.wrapper.AssessmentWrappers.AttemptSummary;
 import vn.edu.vju.lms.wrapper.AssessmentWrappers.AttemptView;
-import vn.edu.vju.lms.wrapper.AssessmentWrappers.EssayReviewItem;
 import vn.edu.vju.lms.wrapper.AssessmentWrappers.PostClassView;
 import vn.edu.vju.lms.wrapper.AssessmentWrappers.PreClassView;
 import vn.edu.vju.lms.wrapper.AssessmentWrappers.QuestionReview;
@@ -51,17 +49,15 @@ public class AssessmentServiceImpl implements AssessmentService {
     private final AccessPolicy access;
     private final LearningMetrics metrics;
     private final AssessmentGrader grader;
-    private final CourseCards cards;
     private final NotificationService notifications;
 
     public AssessmentServiceImpl(IAttemptDao attemptDao, IAppealDao appealDao, AccessPolicy access,
-            LearningMetrics metrics, AssessmentGrader grader, CourseCards cards, NotificationService notifications) {
+            LearningMetrics metrics, AssessmentGrader grader, NotificationService notifications) {
         this.attemptDao = attemptDao;
         this.appealDao = appealDao;
         this.access = access;
         this.metrics = metrics;
         this.grader = grader;
-        this.cards = cards;
         this.notifications = notifications;
     }
 
@@ -246,63 +242,6 @@ public class AssessmentServiceImpl implements AssessmentService {
                 auto ? " automatically" : "", attempt.getScore(), attempt.getMaxScore());
     }
 
-    // ---------------------------------------------------------------- Duyệt tự luận (giảng viên)
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<EssayReviewItem> essayReviews(String courseId) {
-        access.requireLecturer(courseId);
-        List<EssayReviewItem> items = new ArrayList<>();
-        Map<String, String> names = cards.names(cards.studentIds(courseId));
-        for (Attempt attempt : attemptDao.findByCourse(courseId)) {
-            if (attempt.getSubmittedAt() == null || attempt.getNumber() != 1 || !LearningMetrics.POST.equals(attempt.getPhase())) {
-                continue;
-            }
-            Lesson lesson = access.lesson(attempt.getLessonId());
-            List<Question> questions = metrics.liveQuestions(lesson.getId(), LearningMetrics.POST);
-            for (int i = 0; i < questions.size(); i++) {
-                Question q = questions.get(i);
-                GradeItem item = attempt.getResults().get(q.getId());
-                if ("ESSAY".equals(q.getType()) && item != null && !item.isApproved()) {
-                    List<String> answer = attempt.getAnswers().getOrDefault(q.getId(), List.of());
-                    items.add(new EssayReviewItem(attempt.getId(), attempt.getStudentId(),
-                            names.getOrDefault(attempt.getStudentId(), attempt.getStudentId()), lesson.getId(),
-                            lesson.getTitle(), q.getId(), i + 1, q.getContent(), answer.isEmpty() ? "" : answer.get(0),
-                            q.getSampleAnswer(), item.getAiDraft(), item.getAiComment(), item.getMax()));
-                }
-            }
-        }
-        items.sort(Comparator.comparing(EssayReviewItem::lessonTitle).thenComparing(EssayReviewItem::studentId));
-        return items;
-    }
-
-    @Override
-    @Transactional
-    public void approveEssay(String attemptId, String questionId, double points) {
-        Attempt attempt = attemptDao.findById(attemptId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bài làm."));
-        Course course = access.requireLecturer(attempt.getCourseId());
-        GradeItem item = attempt.getResults().get(questionId);
-        if (item == null) {
-            throw new ResourceNotFoundException("Không tìm thấy câu hỏi trong bài làm.");
-        }
-        if (points < 0 || points > item.getMax()) {
-            throw new BusinessRuleException("Điểm phải từ 0 đến " + LearningMetrics.number(item.getMax()) + ".");
-        }
-        Map<String, GradeItem> results = new LinkedHashMap<>(attempt.getResults());
-        results.put(questionId, new GradeItem(points, item.getMax(), AssessmentGrader.statusFor(points, item.getMax()),
-                item.getAiDraft() == null ? points : item.getAiDraft(), item.getAiComment(), true));
-        attempt.setResults(results);
-        AssessmentGrader.total(attempt);
-        if (!attempt.isPendingReview()) {
-            Lesson lesson = access.lesson(attempt.getLessonId());
-            notifications.notify(attempt.getStudentId(), NotificationService.COURSE,
-                    "Bài tập sau lớp của \"" + lesson.getTitle() + "\" (" + course.getCode() + ") đã có điểm chính thức: "
-                            + LearningMetrics.number(attempt.getScore()) + "/" + LearningMetrics.number(attempt.getMaxScore()) + ".",
-                    "/sinh-vien/khoa-hoc/" + course.getId() + "?bai=" + lesson.getId());
-        }
-    }
-
     // ---------------------------------------------------------------- Helpers
 
     private Attempt newAttempt(Lesson lesson, String phase, int number, Instant deadline) {
@@ -391,7 +330,7 @@ public class AssessmentServiceImpl implements AssessmentService {
         return new AttemptView(attempt.getId(), attempt.getLessonId(), attempt.getPhase(), attempt.getNumber(),
                 attempt.getNumber() == 1, attempt.getStartedAt(), attempt.getDeadlineAt(), attempt.getSubmittedAt(),
                 studentQuestions(questions), attempt.getAnswers(), submitted ? attempt.getScore() : null,
-                submitted ? attempt.getMaxScore() : null, attempt.isPendingReview(), review);
+                submitted ? attempt.getMaxScore() : null, review);
     }
 
     private AttemptSummary summary(Attempt attempt) {
@@ -400,7 +339,7 @@ public class AssessmentServiceImpl implements AssessmentService {
         Double previous = appeals.stream().filter(a -> "RESPONDED".equals(a.getStatus()) && a.getOldTotal() != null
                 && !a.getOldTotal().equals(a.getNewTotal())).map(Appeal::getOldTotal).findFirst().orElse(null);
         return new AttemptSummary(attempt.getId(), attempt.getNumber(), attempt.getNumber() == 1, attempt.getStartedAt(),
-                attempt.getSubmittedAt(), attempt.getScore(), attempt.getMaxScore(), attempt.isPendingReview(), previous,
+                attempt.getSubmittedAt(), attempt.getScore(), attempt.getMaxScore(), previous,
                 latest == null ? null : latest.getStatus(), latest == null ? null : latest.getId());
     }
 
