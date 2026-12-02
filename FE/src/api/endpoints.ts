@@ -110,9 +110,6 @@ export const lecturerApi = {
     api<T.CountResult>(`/api/lecturer/courses/${courseId}/remind`, { body: { studentIds } }),
   gradebook: (courseId: string) => api<T.GradebookView>(`/api/lecturer/courses/${courseId}/gradebook`),
   student: (courseId: string, studentId: string) => api<T.StudentDetail>(`/api/lecturer/courses/${courseId}/students/${studentId}`),
-  essayReviews: (courseId: string) => api<T.EssayReviewItem[]>(`/api/lecturer/courses/${courseId}/essay-reviews`),
-  approveEssay: (attemptId: string, questionId: string, points: number) =>
-    api(`/api/lecturer/attempts/${attemptId}/essay-approve`, { body: { questionId, points } }),
   attempt: (attemptId: string) => api<T.AttemptView>(`/api/lecturer/attempts/${attemptId}`),
   appeals: (status?: string) => api<T.AppealView[]>(`/api/lecturer/appeals${q({ status })}`),
   pendingAppeals: () => api<number>("/api/lecturer/appeals/pending-count"),
@@ -157,6 +154,13 @@ export const deanApi = {
   check: (id: string, rows: { row?: number; code: string }[]) => api<T.EnrollCheck>(`/api/dean/courses/${id}/students/check`, { body: { rows } }),
   add: (id: string, rows: { row?: number; code: string }[]) => api<T.CountResult>(`/api/dean/courses/${id}/students`, { body: { rows } }),
   remove: (id: string, codes: string[]) => api<T.CountResult>(`/api/dean/courses/${id}/students/remove`, { body: { codes } }),
+};
+
+/** Kết nối agent AI qua MCP (giảng viên, trưởng nhóm HP). */
+export const agentApi = {
+  mine: () => api<T.AgentConnectionPage>("/api/agent-connections"),
+  revoke: (grantId: string) => api<T.CountResult>(`/api/agent-connections/${grantId}`, { method: "DELETE" }),
+  revokeAll: () => api<T.CountResult>("/api/agent-connections/revoke-all", { method: "POST" }),
 };
 
 export type ImportRow = { row?: number; code: string; name: string; email: string; unit?: string; major?: string };

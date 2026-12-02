@@ -15,6 +15,7 @@ import {
   Users,
   Library,
   Building2,
+  Bot,
 } from "lucide-react";
 import { authApi, lecturerApi } from "../api/endpoints";
 import type { NotificationList, Role } from "../api/types";
@@ -118,6 +119,16 @@ function Shell({ role }: { role: Role }) {
             >
               <UserRound size={16} /> Hồ sơ cá nhân
             </button>
+            {(role === "giang-vien" || role === "truong-nhom-hp") && (
+              <button
+                onClick={() => {
+                  setMenu(false);
+                  navigate(`${PREFIX[role]}/ket-noi-ai`);
+                }}
+              >
+                <Bot size={16} /> Kết nối agent AI
+              </button>
+            )}
             <button
               onClick={() => {
                 setMenu(false);

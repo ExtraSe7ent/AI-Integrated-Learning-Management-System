@@ -23,6 +23,10 @@ public final class QuestionWrappers {
             String explanation, @NotNull Double points) {
     }
 
+    /** Several questions added together: all of them are saved, or none (used by the MCP tool create_questions). */
+    public record QuestionBatch(@NotNull @jakarta.validation.constraints.Size(min = 1, max = 50) List<QuestionRequest> questions) {
+    }
+
     public record AiSuggestRequest(@NotBlank String phase, @NotBlank String type, @Min(1) @Max(10) int count) {
     }
 

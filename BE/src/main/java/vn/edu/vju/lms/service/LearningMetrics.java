@@ -277,8 +277,7 @@ public class LearningMetrics {
             boolean locked = false;
             if (done) {
                 Attempt attempt = official.get();
-                subtitle = "Đã nộp · " + number(attempt.getScore()) + "/" + number(attempt.getMaxScore())
-                        + (attempt.isPendingReview() ? " tạm tính" : "");
+                subtitle = "Đã nộp · " + number(attempt.getScore()) + "/" + number(attempt.getMaxScore());
             } else if (!postOpen(lesson, now)) {
                 subtitle = "Mở sau buổi học · " + durationOf(lesson) + " phút";
                 locked = true;

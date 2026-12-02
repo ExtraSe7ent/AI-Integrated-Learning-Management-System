@@ -204,7 +204,6 @@ export type AttemptSummary = {
   submittedAt?: string;
   score?: number;
   maxScore?: number;
-  provisional: boolean;
   previousScore?: number;
   appealStatus?: "PENDING" | "RESPONDED";
   appealId?: string;
@@ -234,7 +233,7 @@ export type QuestionReview = {
   correctAnswer: string[];
   points: number;
   max: number;
-  status: "CORRECT" | "PARTIAL" | "WRONG" | "PENDING";
+  status: "CORRECT" | "PARTIAL" | "WRONG";
   explanation?: string;
   aiComment?: string;
 };
@@ -251,7 +250,6 @@ export type AttemptView = {
   answers: Answers;
   score?: number;
   maxScore?: number;
-  provisional: boolean;
   review?: QuestionReview[];
 };
 export type AppealView = {
@@ -283,23 +281,9 @@ export type AppealView = {
   createdAt: string;
   respondedAt?: string;
   respondedByName?: string;
-};
-export type EssayReviewItem = {
-  attemptId: string;
-  studentId: string;
-  studentName: string;
-  lessonId: string;
-  lessonTitle: string;
-  questionId: string;
-  questionNumber: number;
-  content: string;
-  answer: string;
-  sampleAnswer?: string;
-  aiDraft?: number;
   aiComment?: string;
-  max: number;
+  aiPoints?: number;
 };
-
 export type CourseOption = { id: string; code: string; name: string };
 export type ResultsView = {
   courses: CourseOption[];
@@ -508,5 +492,7 @@ export type DeanOverview = {
   tasks: { courseId: string; kind: string; title: string; detail: string }[];
   rows: CourseCard[];
 };
+export type AgentGrant = { id: string; userId: string; clientId: string; clientName: string; scopes: string[]; createdAt: number; expiresAt: number };
+export type AgentConnectionPage = { status: "READY" | "DISABLED"; mcpUrl?: string; manageUrl?: string; connections: AgentGrant[] };
 export type NotificationView = { id: string; category: string; message: string; link?: string; read: boolean; createdAt: string };
 export type NotificationList = { unread: number; items: NotificationView[] };

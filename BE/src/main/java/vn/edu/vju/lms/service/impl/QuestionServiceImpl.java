@@ -90,6 +90,20 @@ public class QuestionServiceImpl implements QuestionService {
 
     @Override
     @Transactional
+    public List<QuestionView> createAll(String lessonId, List<QuestionRequest> requests) {
+        access.lessonForLecturer(lessonId);
+        for (int i = 0; i < requests.size(); i++) {
+            try {
+                QuestionRules.validate(requests.get(i));
+            } catch (BusinessRuleException e) {
+                throw new BusinessRuleException("Câu " + (i + 1) + ": " + e.getMessage());
+            }
+        }
+        return requests.stream().map(request -> create(lessonId, request)).toList();
+    }
+
+    @Override
+    @Transactional
     public QuestionView update(String questionId, QuestionRequest request) {
         Question question = require(questionId);
         Lesson lesson = access.lessonForLecturer(question.getLessonId());

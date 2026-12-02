@@ -10,3 +10,7 @@ lms:
     enabled: true
   security:
     jwt-secret: dev-only-jwt-secret-change-me-dev-only-jwt-secret
+  mcp:
+    # Chỉ để chạy MCP cùng máy khi phát triển; MCP/.env phải dùng đúng giá trị này cho MCP_INTERNAL_KEY.
+    public-url: ${LMS_MCP_PUBLIC_URL:http://127.0.0.1:19090}
+    internal-key: ${LMS_MCP_INTERNAL_KEY:dev-only-mcp-internal-key-change-me-0123456789}

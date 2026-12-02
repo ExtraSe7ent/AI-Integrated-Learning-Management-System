@@ -12,5 +12,8 @@ lms:
     enabled: true
   security:
     jwt-secret: test-jwt-secret-test-jwt-secret-test-jwt-secret
+  mcp:
+    public-url: http://127.0.0.1:19090
+    internal-key: test-mcp-internal-key-0123456789-abcdefghijkl
   storage:
     root: ./target/test-storage

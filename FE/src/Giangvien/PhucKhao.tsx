@@ -111,6 +111,14 @@ export function ChiTietPhucKhao() {
             </div>
           </div>
           <QuestionBox data={data} />
+          {data.questionType === "ESSAY" && data.aiComment && (
+            <div className="notice blue">
+              <div>
+                <div className="small strong">AI đã chấm {num(data.aiPoints)} / {num(data.maxPoints)}</div>
+                {data.aiComment}
+              </div>
+            </div>
+          )}
           <div className="card">
             <div className="small muted">Lời nhận xét của sinh viên</div>
             <div style={{ whiteSpace: "pre-wrap" }}>{data.reason}</div>

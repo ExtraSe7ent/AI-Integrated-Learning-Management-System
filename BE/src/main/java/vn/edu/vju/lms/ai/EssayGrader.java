@@ -10,8 +10,8 @@ import org.springframework.stereotype.Component;
 import vn.edu.vju.lms.service.TextNormalizer;
 
 /**
- * Draft grade of an essay against the lecturer's sample answer (mục 3.5 bước 5). The draft only counts as
- * "tạm tính"; the lecturer approves it before it becomes final.
+ * Grade of an essay against the lecturer's sample answer (mục 3.5 bước 5). The grade is official at once; a
+ * student who disagrees sends an appeal and the lecturer regrades by hand.
  */
 @Component
 public class EssayGrader {
@@ -43,25 +43,38 @@ public class EssayGrader {
 
     private static Draft toDraft(JsonNode node, double max) {
         double points = Math.max(0, Math.min(max, node.path("points").asDouble(0)));
-        return new Draft(Math.round(points * 2) / 2.0, node.path("comment").asText("AI chấm nháp theo đáp án mẫu."));
+        return new Draft(Math.round(points * 2) / 2.0, node.path("comment").asText("AI chấm theo đáp án mẫu."));
     }
 
-    /** Share of the sample answer's key words found in the answer, rounded to half points. */
+    /** Covering this share of the sample answer's key terms earns full points (a sample answer is usually wordier). */
+    static final double FULL_COVERAGE = 0.6;
+
+    /** Vietnamese function words (without diacritics) that carry no idea of their own. */
+    private static final Set<String> STOPWORDS = Set.of("va", "la", "cua", "cho", "cac", "nhung", "mot", "duoc", "de",
+            "trong", "voi", "khi", "thi", "neu", "nay", "do", "o", "co", "khong", "cung", "nhu", "vi", "ma", "bang", "tu",
+            "den", "ra", "vao", "len", "the", "hien", "dung", "su", "viec", "phai", "nen", "rang", "hay", "hoac", "theo",
+            "tren", "duoi", "sau", "truoc", "moi", "nhieu", "it", "rat", "da", "dang", "se", "can", "and",
+            "for", "with", "from", "that", "this");
+
+    /**
+     * Without a language model: share of the sample answer's key terms (function words removed) found in the answer,
+     * scaled so that FULL_COVERAGE earns full points, rounded to half points.
+     */
     static Draft byKeywords(String sample, String answer, double max) {
         Set<String> keys = words(sample);
         if (keys.isEmpty()) {
-            return new Draft(0, "Chưa có đáp án mẫu để chấm nháp.");
+            return new Draft(0, "Chưa có đáp án mẫu để chấm.");
         }
         Set<String> got = words(answer);
         long hit = keys.stream().filter(got::contains).count();
-        double ratio = hit / (double) keys.size();
-        double points = Math.round(Math.min(1, ratio * 1.25) * max * 2) / 2.0;
-        return new Draft(points, "AI chấm nháp: bài làm nêu được " + hit + "/" + keys.size()
-                + " ý chính của đáp án mẫu. Chờ giảng viên duyệt.");
+        double ratio = Math.min(1, hit / (double) keys.size() / FULL_COVERAGE);
+        double points = Math.round(ratio * max * 2) / 2.0;
+        return new Draft(points, "AI chấm theo đáp án mẫu: bài làm nêu được " + hit + "/" + keys.size()
+                + " ý chính. Nếu thấy chưa chính xác, hãy gửi phúc khảo.");
     }
 
     private static Set<String> words(String text) {
         return Arrays.stream(TextNormalizer.search(text).split("[^\\p{L}\\p{N}]+"))
-                .filter(w -> w.length() >= 3).collect(Collectors.toCollection(HashSet::new));
+                .filter(w -> w.length() >= 2 && !STOPWORDS.contains(w)).collect(Collectors.toCollection(HashSet::new));
     }
 }

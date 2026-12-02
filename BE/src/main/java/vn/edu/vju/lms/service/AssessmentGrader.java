@@ -14,8 +14,9 @@ import vn.edu.vju.lms.entity.Question;
 
 /**
  * Grading rules (mục 2.5, 2.6, 3.5): trắc nghiệm all-or-nothing; điền từ split evenly over its blanks, matched
- * without letter case against every accepted answer; tự luận gets an AI draft that stays "tạm tính" until the
- * lecturer approves it. An unanswered question scores 0.
+ * without letter case against every accepted answer; tự luận is graded by AI against the sample answer and that
+ * grade is official at once. A student who disagrees sends an appeal and the lecturer regrades by hand (mục 2.7, 3.9).
+ * An unanswered question scores 0.
  */
 @Component
 public class AssessmentGrader {
@@ -23,7 +24,6 @@ public class AssessmentGrader {
     public static final String CORRECT = "CORRECT";
     public static final String PARTIAL = "PARTIAL";
     public static final String WRONG = "WRONG";
-    public static final String PENDING = "PENDING";
     private static final Pattern BLANK = Pattern.compile("_{3,}");
 
     private final EssayGrader essayGrader;
@@ -48,12 +48,12 @@ public class AssessmentGrader {
             case "MCQ" -> {
                 boolean right = !given.isEmpty() && question.getCorrectIndex() != null
                         && given.get(0).equals(String.valueOf(question.getCorrectIndex()));
-                return new GradeItem(right ? max : 0, max, right ? CORRECT : WRONG, null, null, true);
+                return new GradeItem(right ? max : 0, max, right ? CORRECT : WRONG, null, null, false);
             }
             case "FILL" -> {
                 List<List<String>> blanks = question.getBlanks();
                 if (blanks.isEmpty()) {
-                    return new GradeItem(0, max, WRONG, null, null, true);
+                    return new GradeItem(0, max, WRONG, null, null, false);
                 }
                 int right = 0;
                 for (int i = 0; i < blanks.size(); i++) {
@@ -63,31 +63,33 @@ public class AssessmentGrader {
                     }
                 }
                 double points = Math.round(max * right / blanks.size() * 100) / 100.0;
-                String status = right == blanks.size() ? CORRECT : right == 0 ? WRONG : PARTIAL;
-                return new GradeItem(points, max, status, null, null, true);
+                return new GradeItem(points, max, statusFor(points, max), null, null, false);
             }
             default -> {
-                String text = given.isEmpty() ? "" : given.get(0);
-                // A grade the lecturer already approved (or set in an appeal) is final.
-                if (previous != null && previous.isApproved() && !PENDING.equals(previous.getStatus())
-                        && previous.getAiDraft() != null) {
+                // A lecturer's appeal regrade is final; an AI grade on the same scale is not recomputed either, so an
+                // unrelated "Cập nhật" of the lesson does not move essay scores.
+                if (previous != null && (previous.isManual() || previous.getAiPoints() != null) && previous.getMax() == max) {
                     return previous;
                 }
+                String text = given.isEmpty() ? "" : given.get(0);
                 if (text.isBlank()) {
-                    return new GradeItem(0, max, WRONG, 0.0, "Chưa có câu trả lời.", true);
+                    return new GradeItem(0, max, WRONG, 0.0, "Chưa có câu trả lời.", false);
                 }
-                EssayGrader.Draft draft = essayGrader.grade(question.getContent(), question.getSampleAnswer(), text, max);
-                return new GradeItem(draft.points(), max, PENDING, draft.points(), draft.comment(), false);
+                EssayGrader.Draft graded = essayGrader.grade(question.getContent(), question.getSampleAnswer(), text, max);
+                return new GradeItem(graded.points(), max, statusFor(graded.points(), max), graded.points(), graded.comment(), false);
             }
         }
     }
 
-    /** Grades every question and recomputes the total; approved essay grades are kept as they are. */
+    /**
+     * Grades every question and recomputes the total. Answers of a submitted attempt never change, so on a regrade
+     * after "Cập nhật" the previous essay grade is passed in and kept.
+     */
     public void gradeAttempt(Attempt attempt, List<Question> questions) {
         Map<String, GradeItem> results = new LinkedHashMap<>();
         for (Question question : questions) {
-            GradeItem previous = attempt.getResults().get(question.getId());
-            results.put(question.getId(), grade(question, attempt.getAnswers().get(question.getId()), previous));
+            results.put(question.getId(), grade(question, attempt.getAnswers().get(question.getId()),
+                    attempt.getResults().get(question.getId())));
         }
         attempt.setResults(results);
         total(attempt);
@@ -96,18 +98,15 @@ public class AssessmentGrader {
     public static void total(Attempt attempt) {
         double score = 0;
         double max = 0;
-        boolean pending = false;
         for (GradeItem item : attempt.getResults().values()) {
             score += item.getPoints();
             max += item.getMax();
-            pending |= PENDING.equals(item.getStatus()) && !item.isApproved();
         }
         attempt.setScore(Math.round(score * 100) / 100.0);
         attempt.setMaxScore(max);
-        attempt.setPendingReview(pending);
     }
 
-    /** Status of a points value against its maximum, used after a lecturer regrades a question. */
+    /** Status of a points value against its maximum. */
     public static String statusFor(double points, double max) {
         return points >= max ? CORRECT : points <= 0 ? WRONG : PARTIAL;
     }

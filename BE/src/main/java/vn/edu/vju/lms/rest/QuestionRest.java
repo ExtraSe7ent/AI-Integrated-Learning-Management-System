@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import vn.edu.vju.lms.wrapper.LessonWrappers.PhaseSettings;
 import vn.edu.vju.lms.wrapper.LessonWrappers.ScheduleRequest;
 import vn.edu.vju.lms.wrapper.QuestionWrappers.AiSuggestRequest;
+import vn.edu.vju.lms.wrapper.QuestionWrappers.QuestionBatch;
 import vn.edu.vju.lms.wrapper.QuestionWrappers.QuestionGroups;
 import vn.edu.vju.lms.wrapper.QuestionWrappers.QuestionRequest;
 import vn.edu.vju.lms.wrapper.QuestionWrappers.QuestionView;
@@ -33,6 +34,11 @@ public interface QuestionRest {
     @PreAuthorize(LessonRest.LECTURER)
     @PostMapping("/lessons/{lessonId}/questions")
     ResponseEntity<QuestionView> create(@PathVariable String lessonId, @Valid @RequestBody QuestionRequest request);
+
+    @Operation(summary = "Thêm nhiều câu hỏi cùng lúc: lưu tất cả hoặc không lưu câu nào")
+    @PreAuthorize(LessonRest.LECTURER)
+    @PostMapping("/lessons/{lessonId}/questions/batch")
+    ResponseEntity<List<QuestionView>> createAll(@PathVariable String lessonId, @Valid @RequestBody QuestionBatch batch);
 
     @Operation(summary = "Sửa câu hỏi")
     @PreAuthorize(LessonRest.LECTURER)

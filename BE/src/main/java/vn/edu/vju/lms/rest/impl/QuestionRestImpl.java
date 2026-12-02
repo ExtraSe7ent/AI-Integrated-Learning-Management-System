@@ -9,6 +9,7 @@ import vn.edu.vju.lms.service.QuestionService;
 import vn.edu.vju.lms.wrapper.LessonWrappers.PhaseSettings;
 import vn.edu.vju.lms.wrapper.LessonWrappers.ScheduleRequest;
 import vn.edu.vju.lms.wrapper.QuestionWrappers.AiSuggestRequest;
+import vn.edu.vju.lms.wrapper.QuestionWrappers.QuestionBatch;
 import vn.edu.vju.lms.wrapper.QuestionWrappers.QuestionGroups;
 import vn.edu.vju.lms.wrapper.QuestionWrappers.QuestionRequest;
 import vn.edu.vju.lms.wrapper.QuestionWrappers.QuestionView;
@@ -30,6 +31,11 @@ public class QuestionRestImpl implements QuestionRest {
     @Override
     public ResponseEntity<QuestionView> create(String lessonId, QuestionRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(lessonId, request));
+    }
+
+    @Override
+    public ResponseEntity<List<QuestionView>> createAll(String lessonId, QuestionBatch batch) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.createAll(lessonId, batch.questions()));
     }
 
     @Override

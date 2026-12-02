@@ -17,6 +17,7 @@ import { TongQuanKhoa } from "./Truongkhoa/TongQuan";
 import { ChuanHoa, ChuanHoaHocLieu } from "./Truongnhomhp/ChuanHoa";
 import { TongQuanTruongNhom } from "./Truongnhomhp/TongQuan";
 import { DangNhap, DatMatKhau, HoSo } from "./shared/Account";
+import { KetNoiAgent } from "./shared/KetNoiAgent";
 import { AccountProvider, ROLE_HOME, useAccount } from "./shared/AccountProvider";
 import { RoleLayout } from "./shared/Layout";
 import { ToastProvider } from "./shared/UI";
@@ -62,6 +63,7 @@ export default function App() {
               <Route path="theo-doi" element={<TheoDoi />} />
               <Route path="phuc-khao" element={<PhucKhao />} />
               <Route path="phuc-khao/:id" element={<ChiTietPhucKhao />} />
+              <Route path="ket-noi-ai" element={<KetNoiAgent />} />
               <Route path="ho-so" element={<HoSo />} />
             </Route>
 
@@ -70,6 +72,7 @@ export default function App() {
               <Route path="tong-quan" element={<TongQuanTruongNhom />} />
               <Route path="chuan-hoa" element={<ChuanHoa />} />
               <Route path="chuan-hoa/:courseId" element={<ChuanHoaHocLieu />} />
+              <Route path="ket-noi-ai" element={<KetNoiAgent />} />
               <Route path="ho-so" element={<HoSo />} />
             </Route>
 

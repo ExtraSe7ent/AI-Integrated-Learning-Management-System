@@ -288,9 +288,6 @@ public class DataSeeder implements ApplicationRunner {
                         q2.getId(), List.of("POST", i % 3 == 0 ? "200" : "201"),
                         q3.getId(), List.of(essay));
                 Attempt official = attempt(l1, s, "POST", 1, post, access.minus(Duration.ofHours(1)), liveQuestions(l1, "POST"));
-                if (i % 4 == 0) {
-                    approveEssays(official);
-                }
                 if (i == 1) {
                     appeal(official, l1, cse301, s, q2, 2, "Em ghi \"201 Created\" là đúng theo slide, mong thầy xem lại Câu 2.");
                 }
@@ -552,15 +549,6 @@ public class DataSeeder implements ApplicationRunner {
         return attempts.persist(a);
     }
 
-    private void approveEssays(Attempt attempt) {
-        var results = new java.util.LinkedHashMap<>(attempt.getResults());
-        results.replaceAll((id, item) -> "PENDING".equals(item.getStatus())
-                ? new vn.edu.vju.lms.entity.GradeItem(item.getPoints(), item.getMax(),
-                        AssessmentGrader.statusFor(item.getPoints(), item.getMax()), item.getAiDraft(), item.getAiComment(), true)
-                : item);
-        attempt.setResults(results);
-        AssessmentGrader.total(attempt);
-    }
 
     private void appeal(Attempt attempt, Lesson lesson, Course course, String student, Question question, int number, String reason) {
         Appeal a = new Appeal();

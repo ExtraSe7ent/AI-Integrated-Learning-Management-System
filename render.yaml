@@ -25,10 +25,6 @@ services:
         value: "?sslmode=require"
       - key: LMS_JWT_SECRET
         sync: false
-      - key: LMS_AES_PASSPHRASE
-        sync: false
-      - key: LMS_AES_SALT
-        sync: false
       - key: LMS_MCP_PUBLIC_URL
         sync: false
       - key: LMS_MCP_INTERNAL_KEY

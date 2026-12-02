@@ -15,6 +15,8 @@ public interface QuestionService {
 
     QuestionView create(String lessonId, QuestionRequest request);
 
+    List<QuestionView> createAll(String lessonId, List<QuestionRequest> requests);
+
     QuestionView update(String questionId, QuestionRequest request);
 
     void delete(String questionId);

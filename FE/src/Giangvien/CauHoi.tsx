@@ -406,7 +406,7 @@ function QuestionForm({
             </div>
           ))}
         {type === "ESSAY" && (
-          <Field label="Đáp án mẫu" hint="AI chấm nháp theo đáp án mẫu; điểm chỉ công bố cho sinh viên sau khi bạn duyệt.">
+          <Field label="Đáp án mẫu" hint="AI chấm theo đáp án mẫu và là điểm chính thức. Sinh viên thắc mắc sẽ gửi phúc khảo để bạn chấm lại.">
             <textarea className="textarea" value={sample} onChange={(e) => touch(setSample)(e.target.value)} />
           </Field>
         )}

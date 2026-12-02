@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { BellRing, BookOpenCheck, Download, Radio, Search, TriangleAlert, Users } from "lucide-react";
 import { lecturerApi } from "../api/endpoints";
-import type { EssayReviewItem, GradebookView, Metric, TrackingView } from "../api/types";
+import type { GradebookView, Metric, TrackingView } from "../api/types";
 import { ResultsBody } from "../Sinhvien/KetQua";
 import { download } from "../shared/excel";
 import { Drawer, Empty, Loading, Progress, Tabs, useAction, useLoad } from "../shared/UI";
 import { lastAccess, num } from "../shared/format";
 
-type Tab = "overview" | "grades" | "essays";
+type Tab = "overview" | "grades";
 
 /** Theo dõi học tập và bảng điểm (mục 3.8, Hình 42 – 43). */
 export function TheoDoi() {
@@ -36,12 +36,10 @@ export function TheoDoi() {
         tabs={[
           { key: "overview", label: "Tổng quan" },
           { key: "grades", label: "Bảng điểm" },
-          { key: "essays", label: "Duyệt tự luận" },
         ]}
       />
       {tab === "overview" && <Overview courseId={courseId} />}
       {tab === "grades" && <Gradebook courseId={courseId} />}
-      {tab === "essays" && <Essays courseId={courseId} />}
     </>
   );
 }
@@ -226,69 +224,5 @@ function StudentDrawer({ courseId, studentId, onClose }: { courseId: string; stu
         </>
       )}
     </Drawer>
-  );
-}
-
-function Essays({ courseId }: { courseId: string }) {
-  const { data, error, reload } = useLoad(() => lecturerApi.essayReviews(courseId), [courseId]);
-  if (!data) return <Loading error={error} />;
-  if (data.length === 0) return <Empty title="Không có câu tự luận nào chờ duyệt" />;
-  return (
-    <div className="stack">
-      <p className="muted">Điểm phần tự luận do AI chấm nháp theo đáp án mẫu; sinh viên chỉ thấy điểm chính thức sau khi bạn duyệt.</p>
-      {data.map((item) => (
-        <EssayCard key={item.attemptId + item.questionId} item={item} onDone={reload} />
-      ))}
-    </div>
-  );
-}
-
-function EssayCard({ item, onDone }: { item: EssayReviewItem; onDone: () => void }) {
-  const [points, setPoints] = useState(String(item.aiDraft ?? 0));
-  const { run, busy } = useAction();
-  useEffect(() => setPoints(String(item.aiDraft ?? 0)), [item.aiDraft]);
-  const value = Number(points.replace(",", "."));
-  return (
-    <div className="card">
-      <div className="row between">
-        <div>
-          <span className="strong">{item.studentName}</span> <span className="muted small">{item.studentId}</span>
-          <div className="small muted">
-            {item.lessonTitle} · Câu {item.questionNumber}
-          </div>
-        </div>
-        <span className="badge blue">AI chấm nháp: {num(item.aiDraft)} / {num(item.max)}</span>
-      </div>
-      <h3 className="mt-s">{item.content}</h3>
-      <div className="grid-2 mt">
-        <div className="notice">
-          <div>
-            <div className="small muted">Bài làm</div>
-            <div style={{ whiteSpace: "pre-wrap" }}>{item.answer || "(Không trả lời)"}</div>
-          </div>
-        </div>
-        <div className="notice green">
-          <div>
-            <div className="small">Đáp án mẫu</div>
-            {item.sampleAnswer}
-          </div>
-        </div>
-      </div>
-      {item.aiComment && <p className="small muted mt-s">{item.aiComment}</p>}
-      <div className="row mt">
-        <span>Điểm duyệt</span>
-        <input className="input" style={{ width: 90 }} value={points} inputMode="decimal" onChange={(e) => setPoints(e.target.value)} />
-        <span className="muted">/ {num(item.max)}</span>
-        <button
-          className="btn primary"
-          disabled={busy || Number.isNaN(value) || value < 0 || value > item.max}
-          onClick={async () => {
-            if (await run(() => lecturerApi.approveEssay(item.attemptId, item.questionId, value).then(() => true), "Đã duyệt điểm")) onDone();
-          }}
-        >
-          Duyệt điểm
-        </button>
-      </div>
-    </div>
   );
 }
