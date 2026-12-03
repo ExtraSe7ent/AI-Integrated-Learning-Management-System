@@ -76,9 +76,38 @@ export type LessonItem = {
 
 export type SlideInfo = { fileName: string; pages?: number; size?: number; url: string; pending: boolean; minutes: number };
 
+export type VideoSource = "YOUTUBE" | "VIMEO" | "UPLOAD";
+
+/** Video trong tài liệu tham khảo (mục 2.10, 3.11). streamUrl: địa chỉ có chữ ký để phát video tải lên. */
+export type VideoInfo = {
+  source: VideoSource;
+  videoId?: string;
+  watchUrl?: string;
+  thumbnailUrl?: string;
+  durationSeconds?: number;
+  status: "READY" | "PROCESSING" | "FAILED";
+  statusMessage?: string;
+  description?: string;
+  addedBy?: string;
+  streamUrl?: string;
+};
+
+export type WatchInfo = { positionSeconds: number; percent: number; completed: boolean };
+
+export type VideoLookup = {
+  source: "YOUTUBE" | "VIMEO";
+  videoId: string;
+  watchUrl: string;
+  title: string;
+  thumbnailUrl?: string;
+  durationSeconds?: number;
+  description?: string;
+  warning?: string;
+};
+
 export type ReferenceView = {
   id: string;
-  kind: "FILE" | "LINK";
+  kind: "FILE" | "LINK" | "VIDEO";
   title: string;
   url?: string;
   fileName?: string;
@@ -89,6 +118,8 @@ export type ReferenceView = {
   totalStudents?: number;
   pendingAction?: "CREATE" | "DELETE";
   opened?: boolean;
+  video?: VideoInfo;
+  watch?: WatchInfo;
 };
 
 export type PhaseSettings = { phase: "PRE" | "POST"; openAt?: string; closeAt?: string; title?: string; durationMinutes?: number };

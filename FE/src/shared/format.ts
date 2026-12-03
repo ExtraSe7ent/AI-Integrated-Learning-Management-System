@@ -91,3 +91,13 @@ export function fromLocalInput(value: string): string | undefined {
 }
 
 export const letters = ["A", "B", "C", "D", "E", "F", "G", "H"];
+
+/** Thời lượng video: 10:24, 1:02:05. */
+export function duration(seconds?: number | null): string {
+  if (seconds == null || !isFinite(seconds) || seconds < 0) return "--:--";
+  const s = Math.floor(seconds);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${String(m).padStart(2, "0")}:${sec}`;
+}

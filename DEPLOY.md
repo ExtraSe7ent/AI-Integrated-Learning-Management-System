@@ -111,6 +111,7 @@ FE gọi `/api/...` cùng địa chỉ với trang, Vercel chuyển tiếp sang 
 
 - **Dịch vụ ngủ khi không có người dùng** (Render miễn phí). Lần gọi đầu sau khi ngủ có thể chậm vài chục giây (BE Java còn lâu hơn MCP), ứng dụng AI có thể báo timeout. Trước buổi demo hãy mở trang FE và gọi thử MCP cho cả hai dậy, hoặc dùng gói chạy liên tục.
 - **Đĩa của Render miễn phí không bền.** BE lưu tệp tải lên (PDF, video) và PDF mẫu trong thư mục tạm; khi dịch vụ khởi động lại, các tệp đó mất còn bản ghi trong DB vẫn còn, nên tài liệu mẫu có thể báo lỗi tải. Muốn bền cần ổ đĩa trả phí hoặc đổi sang kho lưu trữ đối tượng (cần sửa code).
+- **Video tải lên tới 500 MB** (`VIDEO_MAX_MB`): reverse proxy đặt trước BE (nginx `client_max_body_size`, giới hạn request của nền tảng) phải cho phép request cỡ đó, và ổ lưu trữ phải đủ chỗ. Video YouTube/Vimeo không chiếm dung lượng; BE chỉ gọi oEmbed của YouTube/Vimeo khi giảng viên dán liên kết (tắt bằng `VIDEO_LOOKUP_ENABLED=false`).
 - **Supabase miễn phí có thể tạm dừng project khi lâu không dùng.** Khi đó BE không kết nối được DB cho tới khi bạn bật lại trong bảng điều khiển.
 - **Dữ liệu mẫu và mật khẩu mẫu công khai.** Ai biết `GV001` / `12345678` đều đăng nhập được trang demo của bạn. Chỉ dùng dữ liệu giả, không đưa dữ liệu thật của sinh viên lên đây.
 - **Tính năng AI** cần `OPENROUTER_API_KEY` và `VILAO_API_KEY` (không có thì dùng trợ lý theo luật). Thêm trong Render nếu cần.

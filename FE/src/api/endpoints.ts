@@ -1,4 +1,4 @@
-import { api } from "./client";
+import { api, upload } from "./client";
 import type * as T from "./types";
 
 const q = (params: Record<string, string | number | boolean | undefined>) => {
@@ -31,6 +31,8 @@ export const studentApi = {
   slideProgress: (lessonId: string, page: number) =>
     api<T.ProgressResult>(`/api/student/lessons/${lessonId}/slide-progress`, { body: { page } }),
   openReference: (id: string) => api(`/api/student/references/${id}/open`, { method: "POST" }),
+  videoProgress: (id: string, body: { positionSeconds: number; durationSeconds?: number; ended: boolean }) =>
+    api<T.WatchInfo>(`/api/student/references/${id}/video-progress`, { body }),
   preClass: (lessonId: string) => api<T.PreClassView>(`/api/student/lessons/${lessonId}/pre-class`),
   savePre: (lessonId: string, answers: T.Answers) =>
     api<T.PreClassView>(`/api/student/lessons/${lessonId}/pre-class/answers`, { method: "PUT", body: { answers } }),
@@ -67,6 +69,23 @@ export const lessonApi = {
   },
   addLink: (id: string, title: string, url: string) => api<T.ReferenceView>(`/api/lessons/${id}/references/link`, { body: { title, url } }),
   deleteReference: (refId: string) => api(`/api/references/${refId}`, { method: "DELETE" }),
+  lookupVideo: (url: string) => api<T.VideoLookup>(`/api/videos/lookup${q({ url })}`),
+  addVideoLink: (id: string, body: { url: string; title: string; description?: string; durationSeconds?: number }) =>
+    api<T.ReferenceView>(`/api/lessons/${id}/references/video`, { body }),
+  /** Tải video lên kèm tiến độ phần trăm; abort() để "Hủy tải". */
+  uploadVideo: (id: string, file: File, title: string, onProgress: (loaded: number, total: number) => void) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("title", title);
+    return upload<T.ReferenceView>(`/api/lessons/${id}/references/video-upload`, form, onProgress);
+  },
+  reuploadVideo: (refId: string, file: File, onProgress: (loaded: number, total: number) => void) => {
+    const form = new FormData();
+    form.append("file", file);
+    return upload<T.ReferenceView>(`/api/references/${refId}/video-file`, form, onProgress);
+  },
+  updateReference: (refId: string, title: string, description?: string) =>
+    api<T.ReferenceView>(`/api/references/${refId}`, { method: "PUT", body: { title, description } }),
   students: (id: string) => api<T.LessonStudentRow[]>(`/api/lessons/${id}/students`),
   publish: (id: string) => api<T.LessonDetail>(`/api/lessons/${id}/publish`, { method: "POST" }),
   pending: (id: string) => api<T.PendingChanges>(`/api/lessons/${id}/pending-changes`),

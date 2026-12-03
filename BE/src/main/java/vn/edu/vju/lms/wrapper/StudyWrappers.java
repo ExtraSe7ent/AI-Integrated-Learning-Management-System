@@ -41,6 +41,10 @@ public final class StudyWrappers {
             boolean preview) {
     }
 
+    /** Sent while a video plays, on pause and at the end; durationSeconds as the player reports it. */
+    public record VideoProgressRequest(@Min(0) int positionSeconds, Integer durationSeconds, boolean ended) {
+    }
+
     public record SlideProgressRequest(@Min(1) int page) {
     }
 

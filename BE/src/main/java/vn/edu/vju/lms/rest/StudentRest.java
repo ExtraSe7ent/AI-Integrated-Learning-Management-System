@@ -57,6 +57,11 @@ public interface StudentRest {
     @PostMapping("/references/{referenceId}/open")
     ResponseEntity<Void> openReference(@PathVariable String referenceId);
 
+    @Operation(summary = "Ghi nhận vị trí đang xem video; xem đến cuối thì \"Đã xem hết\"")
+    @PostMapping("/references/{referenceId}/video-progress")
+    ResponseEntity<vn.edu.vju.lms.wrapper.LessonWrappers.WatchInfo> videoProgress(@PathVariable String referenceId,
+            @Valid @RequestBody vn.edu.vju.lms.wrapper.StudyWrappers.VideoProgressRequest request);
+
     @Operation(summary = "Bài tập trước lớp")
     @GetMapping("/lessons/{lessonId}/pre-class")
     ResponseEntity<PreClassView> preClass(@PathVariable String lessonId);

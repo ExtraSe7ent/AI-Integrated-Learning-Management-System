@@ -11,8 +11,9 @@ spring:
       ddl-auto: update
   servlet:
     multipart:
-      max-file-size: ${MATERIAL_MAX_MB:50}MB
-      max-request-size: ${MATERIAL_MAX_MB:50}MB
+      # Video tải lên tối đa 500 MB; slide và tệp tài liệu vẫn bị giới hạn ở lms.storage.max-mb.
+      max-file-size: ${VIDEO_MAX_MB:500}MB
+      max-request-size: ${VIDEO_MAX_MB:500}MB
   mail:
     host: ${SMTP_HOST:}
     port: ${SMTP_PORT:587}
@@ -47,6 +48,9 @@ lms:
   storage:
     root: ${LMS_STORAGE_ROOT:./private_media}
     max-mb: ${MATERIAL_MAX_MB:50}
+  video:
+    max-mb: ${VIDEO_MAX_MB:500}
+    lookup-enabled: ${VIDEO_LOOKUP_ENABLED:true}
   ai:
     api-key: ${AI_API_KEY:}
     base-url: ${AI_BASE_URL:https://openrouter.ai/api/v1}

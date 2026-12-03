@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Check, ChevronDown, ChevronUp, Download, Eye, ExternalLink, FileText, Link2, Lock } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronUp, Download, Eye, ExternalLink, FileText, Link2, Lock, Play, Video } from "lucide-react";
 import { lessonApi, studentApi } from "../api/endpoints";
-import { openFile } from "../api/client";
-import type { Activity, CourseOutline, ReferenceView, StudentLesson } from "../api/types";
+import { openFile, sendKeepalive } from "../api/client";
+import type { Activity, CourseOutline, ReferenceView, StudentLesson, WatchInfo } from "../api/types";
 import { SlideViewer } from "../shared/SlideViewer";
 import { Empty, Loading, Progress, useLoad } from "../shared/UI";
-import { bytes } from "../shared/format";
+import { bytes, date } from "../shared/format";
+import { VideoPlayer, VideoThumb, durationLabel, providerName, sourceLabel, type VideoProgress } from "../shared/VideoPlayer";
 import { PostClass, PreClass } from "./BaiTap";
 
 type Key = Activity["key"];
@@ -208,9 +209,11 @@ function ActivityView({
   );
 }
 
-/** Danh sách tài liệu tham khảo của bài (Hình 12). */
+/** Danh sách tài liệu tham khảo của bài (Hình 12): video ở đầu, sau đó tệp và liên kết ngoài. */
 function References({ refs, preview, onChanged }: { refs: ReferenceView[]; preview?: boolean; onChanged: () => void }) {
+  const [params, setParams] = useSearchParams();
   const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const [watches, setWatches] = useState<Record<string, WatchInfo>>({});
   if (refs.length === 0) return <div className="card"><Empty title="Bài học chưa có tài liệu tham khảo" /></div>;
   const mark = async (ref: ReferenceView) => {
     if (preview || ref.opened || opened[ref.id]) return;
@@ -218,46 +221,199 @@ function References({ refs, preview, onChanged }: { refs: ReferenceView[]; previ
     setOpened((o) => ({ ...o, [ref.id]: true }));
     onChanged();
   };
+  const watchOf = (r: ReferenceView) => watches[r.id] ?? r.watch;
+  const videos = refs.filter((r) => r.kind === "VIDEO" && r.video);
+  const playing = videos.find((r) => r.id === params.get("video"));
+  const show = (id?: string) => {
+    const next = new URLSearchParams(params);
+    if (id) next.set("video", id);
+    else next.delete("video");
+    setParams(next);
+  };
+
+  if (playing)
+    return (
+      <VideoView
+        key={playing.id}
+        current={playing}
+        videos={videos}
+        watchOf={watchOf}
+        preview={preview}
+        onBack={() => show()}
+        onShow={show}
+        onWatch={(w, first) => {
+          setWatches((all) => ({ ...all, [playing.id]: w }));
+          if (first && !playing.opened && !opened[playing.id]) {
+            setOpened((o) => ({ ...o, [playing.id]: true }));
+            onChanged();
+          }
+        }}
+      />
+    );
+
   return (
     <div className="card flat">
       <div className="quiz-head">
         <span className="strong">Tài liệu tham khảo</span>
         <span className="muted small">{refs.length} tài liệu</span>
       </div>
-      {refs.map((r) => (
-        <div className="list-item" key={r.id}>
-          <span className="icon-box">{r.kind === "LINK" ? <Link2 size={16} /> : <FileText size={16} />}</span>
-          <div className="grow">
-            <div className="strong">{r.title}</div>
-            <div className="small muted">
-              {r.kind === "LINK" ? "Liên kết ngoài" : `${r.fileName?.split(".").pop()?.toUpperCase()} · ${bytes(r.fileSize)}`}
-              {(r.opened || opened[r.id]) && " · Đã mở"}
+      {refs.map((r) =>
+        r.kind === "VIDEO" && r.video ? (
+          <div className="list-item" key={r.id}>
+            <VideoThumb video={r.video} percent={watchOf(r)?.percent} onClick={() => show(r.id)} />
+            <div className="grow">
+              <div className="strong">{r.title}</div>
+              <div className="small muted">
+                {sourceLabel(r.video)}
+                {r.video.durationSeconds ? ` · ${durationLabel(r.video.durationSeconds)}` : ""} · {watchLabel(watchOf(r))}
+              </div>
             </div>
+            <button className="btn sm" onClick={() => show(r.id)}>
+              <Play size={13} fill="currentColor" /> Xem video
+            </button>
           </div>
-          <button
-            className="btn sm"
-            onClick={() => {
-              mark(r);
-              if (r.kind === "LINK") window.open(r.url, "_blank", "noopener");
-              else openFile(`/api/files/references/${r.id}`, r.fileName);
-            }}
-          >
-            {r.kind === "LINK" ? <ExternalLink size={14} /> : null} Mở
-          </button>
-          {r.kind === "FILE" && (
+        ) : (
+          <div className="list-item" key={r.id}>
+            <span className="icon-box red-soft">{r.kind === "LINK" ? <Link2 size={16} /> : <FileText size={16} />}</span>
+            <div className="grow">
+              <div className="strong">{r.title}</div>
+              <div className="small muted">
+                {r.kind === "LINK" ? "Liên kết ngoài" : `${r.fileName?.split(".").pop()?.toUpperCase()} · ${bytes(r.fileSize)}`}
+                {(r.opened || opened[r.id]) && " · Đã mở"}
+              </div>
+            </div>
+            {r.kind === "FILE" && (
+              <button
+                className="btn ghost sm"
+                aria-label="Tải xuống"
+                onClick={() => {
+                  mark(r);
+                  openFile(`/api/files/references/${r.id}`, r.fileName, true);
+                }}
+              >
+                <Download size={15} />
+              </button>
+            )}
             <button
-              className="btn ghost sm"
-              aria-label="Tải xuống"
+              className="btn sm"
               onClick={() => {
                 mark(r);
-                openFile(`/api/files/references/${r.id}`, r.fileName, true);
+                if (r.kind === "LINK") window.open(r.url, "_blank", "noopener");
+                else openFile(`/api/files/references/${r.id}`, r.fileName);
               }}
             >
-              <Download size={15} />
+              Mở <ExternalLink size={13} />
             </button>
-          )}
+          </div>
+        ),
+      )}
+    </div>
+  );
+}
+
+function watchLabel(w?: WatchInfo) {
+  if (w?.completed) return "Đã xem hết";
+  if (w && w.percent > 0) return `Đã xem ${w.percent}%`;
+  return "Chưa xem";
+}
+
+/** Trình xem video trong trang bài học (mục 2.10, Hình 28 – 30). */
+function VideoView({
+  current,
+  videos,
+  watchOf,
+  preview,
+  onBack,
+  onShow,
+  onWatch,
+}: {
+  current: ReferenceView;
+  videos: ReferenceView[];
+  watchOf: (r: ReferenceView) => WatchInfo | undefined;
+  preview?: boolean;
+  onBack: () => void;
+  onShow: (id: string) => void;
+  onWatch: (w: WatchInfo, first: boolean) => void;
+}) {
+  const video = current.video!;
+  const initial = watchOf(current);
+  const [ended, setEnded] = useState(false);
+  const [sent, setSent] = useState(false);
+  const others = videos.filter((v) => v.id !== current.id);
+  const next = videos[videos.findIndex((v) => v.id === current.id) + 1];
+  const start = initial && !initial.completed ? initial.positionSeconds : 0;
+
+  const save = (p: VideoProgress) => {
+    if (preview) return;
+    const body = { positionSeconds: p.position, durationSeconds: p.duration, ended: p.ended };
+    if (p.leaving) {
+      sendKeepalive(`/api/student/references/${current.id}/video-progress`, body);
+      return;
+    }
+    studentApi
+      .videoProgress(current.id, body)
+      .then((w) => {
+        onWatch(w, !sent);
+        setSent(true);
+      })
+      .catch(() => undefined);
+  };
+
+  return (
+    <div className="card flat">
+      <div className="video-top">
+        <button className="btn sm sand" onClick={onBack}>
+          <ChevronLeft size={15} /> Tài liệu
+        </button>
+        <Video size={16} className="red" />
+        <span className="strong ellipsis">{current.title}</span>
+        {video.durationSeconds ? <span className="small muted">{durationLabel(video.durationSeconds)}</span> : null}
+        {video.watchUrl && (
+          <a className="btn sm" style={{ marginLeft: "auto" }} href={video.watchUrl} target="_blank" rel="noopener noreferrer">
+            Mở trên {providerName(video)} <ExternalLink size={13} />
+          </a>
+        )}
+      </div>
+      <VideoPlayer video={video} startAt={start} onProgress={save} onEnded={() => setEnded(true)} />
+      <div className="video-info">
+        <h3>{current.title}</h3>
+        <div className="row small muted wrap" style={{ gap: 8 }}>
+          <span className="badge sand">{providerName(video)}</span>
+          {video.durationSeconds ? <span>{durationLabel(video.durationSeconds)}</span> : null}
+          <span>· Thêm {date(current.createdAt)}</span>
+          {video.addedBy && <span>· {video.addedBy}</span>}
         </div>
-      ))}
+        {video.description && <p className="mt-s">{video.description}</p>}
+        {ended && (
+          <div className="notice green row between mt-s">
+            <span>
+              <Check size={15} /> Bạn đã xem hết video này.
+            </span>
+            {next && (
+              <button className="link strong" onClick={() => onShow(next.id)}>
+                Xem video tiếp theo
+              </button>
+            )}
+          </div>
+        )}
+        {others.length > 0 && (
+          <>
+            <div className="small strong mt">Video khác trong bài</div>
+            {others.map((o) => (
+              <div className="row mt-s click" key={o.id} onClick={() => onShow(o.id)} style={{ cursor: "pointer" }}>
+                <VideoThumb video={o.video!} percent={watchOf(o)?.percent} onClick={() => onShow(o.id)} />
+                <div>
+                  <div className="strong">{o.title}</div>
+                  <div className="small muted">
+                    {o.video!.durationSeconds ? `${durationLabel(o.video!.durationSeconds)} · ` : ""}
+                    {watchLabel(watchOf(o))}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
     </div>
   );
 }

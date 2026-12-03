@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronRight, Download, Eye, FileText, GripVertical, Link2, MessageSquarePlus, Plus, Trash2, Upload } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Eye, FileText, GripVertical, Link2, MessageSquarePlus, Plus, Trash2, Upload, Video } from "lucide-react";
 import { lessonApi } from "../api/endpoints";
 import { openFile } from "../api/client";
 import type { FeedbackView, LessonDetail, LessonItem, PendingChanges, QuestionView, ReferenceView } from "../api/types";
@@ -10,6 +10,9 @@ import { FeedbackDetail, FeedbackRow, needsLeader, openRevised } from "./Feedbac
 import { SlideViewer } from "./SlideViewer";
 import { Confirm, Empty, Field, Loading, Modal, Tabs, useAction, useLoad, useToast } from "./UI";
 import { bytes, date, lastAccess } from "./format";
+import { AddVideo } from "./AddVideo";
+import { VideoPlayer, VideoThumb, durationLabel, sourceLabel } from "./VideoPlayer";
+import { cancel as cancelUpload, checkVideo, isVideoFile, onUploadFinished, percent, startUpload, useUploads } from "./videoUploads";
 
 type Side = "lecturer" | "leader";
 type Tab = "slide" | "refs" | "questions" | "students";
@@ -466,78 +469,191 @@ function SlideTab({ d, side, onChanged, onPage, onFeedback }: { d: LessonDetail;
   );
 }
 
+/** Tab "Tài liệu tham khảo" (mục 3.4, 3.11; Hình 34, 51 – 55): video ở đầu, tệp và liên kết ngoài, vùng kéo thả. */
 function ReferencesTab({ d, side, onChanged, onFeedback }: { d: LessonDetail; side: Side; onChanged: () => void; onFeedback: (r: ReferenceView) => void }) {
   const { run, busy } = useAction();
+  const toast = useToast();
   const [linking, setLinking] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [addingVideo, setAddingVideo] = useState<{ file?: File }>();
   const [removing, setRemoving] = useState<ReferenceView>();
+  const [watching, setWatching] = useState<ReferenceView>();
   const [drag, setDrag] = useState(false);
+  const [retry, setRetry] = useState<ReferenceView>();
+  const uploads = useUploads().filter((u) => u.lessonId === d.lesson.id);
   const lecturer = side === "lecturer";
+  const changed = useRef(onChanged);
+  changed.current = onChanged;
+  const processing = d.references.some((r) => r.video?.status === "PROCESSING");
+
+  // Uploads that finish after the dialog was closed, and videos still being processed, refresh the list.
+  useEffect(() => onUploadFinished((lessonId) => lessonId === d.lesson.id && changed.current()), [d.lesson.id]);
+  useEffect(() => {
+    if (!processing) return;
+    const timer = window.setInterval(() => changed.current(), 4000);
+    return () => window.clearInterval(timer);
+  }, [processing]);
+
   const send = async (file: File) => {
+    if (isVideoFile(file)) {
+      setAddingVideo({ file });
+      return;
+    }
     if (await run(() => lessonApi.addFile(d.lesson.id, file), "Đã tải tài liệu lên")) onChanged();
   };
   const upload = useUpload(send, "*");
+  const reupload = useUpload((file) => {
+    if (!retry) return;
+    const problem = checkVideo(file);
+    if (problem) toast(problem, true);
+    else startUpload(d.lesson.id, file, retry.title, retry.id);
+    setRetry(undefined);
+  }, ".mp4,.m4v,.mov,.webm,video/*");
+  const shown = d.references;
+
   return (
     <div className="card flat">
       {upload.element}
+      {reupload.element}
       <div className="quiz-head">
-        <span className="strong">Tài liệu tham khảo của bài</span>
+        <span className="strong" style={{ fontSize: 17 }}>Tài liệu tham khảo của bài</span>
         {lecturer && (
-          <div className="row">
-            <button className="btn sm" onClick={() => setLinking(true)}>
-              <Link2 size={14} /> Thêm liên kết
+          <div style={{ position: "relative" }}>
+            <button className="btn sm primary" onClick={() => setMenu((m) => !m)} aria-expanded={menu}>
+              <Plus size={14} /> Thêm tài liệu <ChevronDown size={14} />
             </button>
-            <button className="btn sm primary" disabled={busy} onClick={upload.open}>
-              <Upload size={14} /> Tải tài liệu lên
-            </button>
+            {menu && (
+              <div className="menu add-menu" onMouseLeave={() => setMenu(false)}>
+                <button
+                  onClick={() => {
+                    setMenu(false);
+                    upload.open();
+                  }}
+                >
+                  <span className="icon-box sm"><Upload size={15} /></span>
+                  <span>
+                    <span className="strong">Tải file lên</span>
+                    <small>PDF, DOCX, PPTX, ZIP</small>
+                  </span>
+                </button>
+                <button
+                  onClick={() => {
+                    setMenu(false);
+                    setLinking(true);
+                  }}
+                >
+                  <span className="icon-box sm"><Link2 size={15} /></span>
+                  <span>
+                    <span className="strong">Thêm liên kết ngoài</span>
+                    <small>Trang web, bài viết, tài liệu online</small>
+                  </span>
+                </button>
+                <button
+                  onClick={() => {
+                    setMenu(false);
+                    setAddingVideo({});
+                  }}
+                >
+                  <span className="icon-box sm red-soft"><Video size={15} /></span>
+                  <span>
+                    <span className="strong">Thêm video</span>
+                    <small>Dán liên kết YouTube hoặc tải video lên</small>
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
-      {d.references.length === 0 && <Empty title="Bài học chưa có tài liệu tham khảo" />}
-      {d.references.map((r) => (
-        <div className="list-item" key={r.id} style={r.pendingAction === "DELETE" ? { opacity: 0.55 } : undefined}>
-          <span className="icon-box">{r.kind === "LINK" ? <Link2 size={16} /> : <FileText size={16} />}</span>
-          <div className="grow">
-            <div className="row">
-              <span className="strong">{r.title}</span>
-              {r.pendingAction === "CREATE" && <span className="badge green">Mới</span>}
-              {r.pendingAction === "DELETE" && <span className="badge red">Sẽ xóa</span>}
-            </div>
-            <div className="small muted">
-              {r.kind === "LINK" ? `Liên kết ngoài · ${r.url}` : `${r.fileName?.split(".").pop()?.toUpperCase()} · ${bytes(r.fileSize)} · ${date(r.createdAt)}`}
-            </div>
-          </div>
-          {lecturer && (
-            <span className="small muted">
-              {r.openedCount}/{r.totalStudents} sinh viên đã mở
+      {shown.length === 0 && uploads.length === 0 && <Empty title="Bài học chưa có tài liệu tham khảo" />}
+      {uploads
+        .filter((u) => !u.referenceId)
+        .map((u) => (
+          <div className="list-item" key={u.key}>
+            <span className="video-thumb pending">
+              <Upload size={18} />
             </span>
-          )}
-          <button
-            className="btn sm"
-            onClick={() => (r.kind === "LINK" ? window.open(r.url, "_blank", "noopener") : openFile(`/api/files/references/${r.id}`, r.fileName))}
-          >
-            Mở
-          </button>
-          {r.kind === "FILE" && (
-            <button className="btn ghost sm" aria-label="Tải xuống" onClick={() => openFile(`/api/files/references/${r.id}`, r.fileName, true)}>
-              <Download size={15} />
-            </button>
-          )}
-          {lecturer && r.pendingAction !== "DELETE" && (
-            <button className="btn ghost sm" onClick={() => setRemoving(r)}>
-              <Trash2 size={15} /> Xóa
-            </button>
-          )}
-          {!lecturer && (
-            <button className="btn sm" onClick={() => onFeedback(r)}>
-              <MessageSquarePlus size={14} /> Góp ý
-            </button>
-          )}
-        </div>
-      ))}
+            <div className="grow">
+              <span className="strong">{u.title || u.fileName}</span>
+              <div className="small muted">
+                {u.status === "error" ? u.error : `Đang tải lên ${percent(u)}% · ${bytes(u.size)}`}
+              </div>
+            </div>
+            {u.status === "uploading" && (
+              <button className="btn ghost sm" onClick={() => cancelUpload(u.key)}>
+                Hủy tải
+              </button>
+            )}
+          </div>
+        ))}
+      {shown.map((r) => {
+        const v = r.video;
+        const again = uploads.find((u) => u.referenceId === r.id);
+        return (
+          <div className="list-item" key={r.id} style={r.pendingAction === "DELETE" ? { opacity: 0.55 } : undefined}>
+            {v ? (
+              <VideoThumb video={v} onClick={v.status === "READY" ? () => setWatching(r) : undefined} />
+            ) : (
+              <span className="icon-box">{r.kind === "LINK" ? <Link2 size={16} /> : <FileText size={16} />}</span>
+            )}
+            <div className="grow">
+              <div className="row">
+                <span className="strong">{r.title}</span>
+                {r.pendingAction === "CREATE" && <span className="badge green">Mới</span>}
+                {r.pendingAction === "DELETE" && <span className="badge red">Sẽ xóa</span>}
+              </div>
+              <div className="small muted">{v ? videoSubtitle(r) : r.kind === "LINK" ? `Liên kết ngoài · Thêm ${date(r.createdAt)}` : `${r.fileName?.split(".").pop()?.toUpperCase()} · ${bytes(r.fileSize)} · Tải lên ${date(r.createdAt)}`}</div>
+            </div>
+            {v && v.status === "PROCESSING" && <span className="badge amber">↻ Đang xử lý</span>}
+            {v && v.status === "FAILED" && !again && <span className="badge red">! Lỗi xử lý</span>}
+            {again && <span className="small muted">{again.status === "error" ? again.error : `Đang tải lại ${percent(again)}%`}</span>}
+            {lecturer && v?.status === "FAILED" && !again && (
+              <button
+                className="link small"
+                onClick={() => {
+                  setRetry(r);
+                  reupload.open();
+                }}
+              >
+                Tải lại
+              </button>
+            )}
+            {lecturer && (!v || v.status === "READY") && (
+              <span className="small muted">
+                {r.openedCount}/{r.totalStudents} sinh viên đã {v ? "xem" : "mở"}
+              </span>
+            )}
+            {!v && (
+              <button
+                className="btn sm"
+                onClick={() => (r.kind === "LINK" ? window.open(r.url, "_blank", "noopener") : openFile(`/api/files/references/${r.id}`, r.fileName))}
+              >
+                Mở
+              </button>
+            )}
+            {r.kind === "FILE" && (
+              <button className="btn ghost sm" aria-label="Tải xuống" onClick={() => openFile(`/api/files/references/${r.id}`, r.fileName, true)}>
+                <Download size={15} />
+              </button>
+            )}
+            {lecturer && r.pendingAction !== "DELETE" && (
+              <button className="btn ghost sm" onClick={() => setRemoving(r)}>
+                <Trash2 size={15} /> Xóa
+              </button>
+            )}
+            {!lecturer && (
+              <button className="btn sm" onClick={() => onFeedback(r)}>
+                <MessageSquarePlus size={14} /> Góp ý
+              </button>
+            )}
+          </div>
+        );
+      })}
       {lecturer && (
         <div
-          className="empty"
-          style={{ margin: 16, border: `1.5px dashed ${drag ? "var(--red)" : "var(--line)"}`, borderRadius: 12, padding: 22 }}
+          className={`dropzone ${drag ? "on" : ""}`}
+          style={{ margin: 16 }}
+          onClick={upload.open}
           onDragOver={(e) => {
             e.preventDefault();
             setDrag(true);
@@ -550,31 +666,61 @@ function ReferencesTab({ d, side, onChanged, onFeedback }: { d: LessonDetail; si
             if (file) send(file);
           }}
         >
-          Kéo thả file vào đây hoặc{" "}
-          <button className="link" onClick={upload.open}>
-            chọn từ máy
-          </button>
+          <Upload size={20} />
+          <strong>Kéo thả file hoặc video vào đây, hoặc chọn từ máy</strong>
+          <span className="small muted">PDF, DOCX, PPTX, ZIP tối đa 50 MB · Video MP4, MOV, WebM tối đa 500 MB</span>
         </div>
       )}
       {linking && <AddLink lessonId={d.lesson.id} onClose={() => setLinking(false)} onAdded={() => { setLinking(false); onChanged(); }} />}
+      {addingVideo && (
+        <AddVideo
+          lessonId={d.lesson.id}
+          initialFile={addingVideo.file}
+          onClose={() => setAddingVideo(undefined)}
+          onAdded={(message) => {
+            setAddingVideo(undefined);
+            toast(message);
+            onChanged();
+          }}
+        />
+      )}
+      {watching?.video && (
+        <Modal title={watching.title} onClose={() => setWatching(undefined)} wide>
+          <div className="mt-s">
+            <VideoPlayer video={watching.video} />
+          </div>
+          {watching.video.description && <p className="mt-s">{watching.video.description}</p>}
+        </Modal>
+      )}
       {removing && (
         <Confirm
-          title="Xóa tài liệu?"
+          title={removing.kind === "VIDEO" ? "Xóa video?" : "Xóa tài liệu?"}
           confirm="Xóa"
           danger
           busy={busy}
           onClose={() => setRemoving(undefined)}
           onConfirm={async () => {
-            await run(() => lessonApi.deleteReference(removing.id), "Đã gỡ tài liệu khỏi bài");
+            await run(() => lessonApi.deleteReference(removing.id), removing.kind === "VIDEO" ? "Đã gỡ video khỏi bài" : "Đã gỡ tài liệu khỏi bài");
             setRemoving(undefined);
             onChanged();
           }}
         >
-          Tài liệu "{removing.title}" sẽ bị gỡ khỏi bài{d.lesson.status === "PUBLISHED" ? " khi bạn bấm Cập nhật" : ""}.
+          {removing.kind === "VIDEO" ? "Video" : "Tài liệu"} "{removing.title}" sẽ bị gỡ khỏi bài
+          {d.lesson.status === "PUBLISHED" && removing.pendingAction !== "CREATE" ? " khi bạn bấm Cập nhật" : ""}.
         </Confirm>
       )}
     </div>
   );
+}
+
+/** "Video YouTube · 10:24 · Thêm 03/12/2026", "Video tải lên · MP4 · 86 MB · Sinh viên xem được sau khi xử lý xong". */
+function videoSubtitle(r: ReferenceView) {
+  const v = r.video!;
+  if (v.source !== "UPLOAD") return `${sourceLabel(v, true)}${v.durationSeconds ? ` · ${durationLabel(v.durationSeconds)}` : ""} · Thêm ${date(r.createdAt)}`;
+  const base = `${sourceLabel(v, true)} · ${r.fileName?.split(".").pop()?.toUpperCase()} · ${bytes(r.fileSize)}`;
+  if (v.status === "PROCESSING") return `${base} · Sinh viên xem được sau khi xử lý xong`;
+  if (v.status === "FAILED") return `${base} · ${v.statusMessage ?? "Không đọc được định dạng video"}`;
+  return `${base}${v.durationSeconds ? ` · ${durationLabel(v.durationSeconds)}` : ""} · Tải lên ${date(r.createdAt)}`;
 }
 
 function AddLink({ lessonId, onClose, onAdded }: { lessonId: string; onClose: () => void; onAdded: () => void }) {

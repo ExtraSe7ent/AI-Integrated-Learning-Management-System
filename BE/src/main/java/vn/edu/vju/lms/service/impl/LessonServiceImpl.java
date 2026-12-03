@@ -26,6 +26,7 @@ import vn.edu.vju.lms.dao.ILessonReviewDao;
 import vn.edu.vju.lms.dao.IMaterialFeedbackDao;
 import vn.edu.vju.lms.dao.IQuestionDao;
 import vn.edu.vju.lms.dao.IReferenceItemDao;
+import vn.edu.vju.lms.dao.IVideoWatchDao;
 import vn.edu.vju.lms.entity.Attempt;
 import vn.edu.vju.lms.entity.Course;
 import vn.edu.vju.lms.entity.Lesson;
@@ -43,6 +44,7 @@ import vn.edu.vju.lms.service.LearningMetrics;
 import vn.edu.vju.lms.service.LessonService;
 import vn.edu.vju.lms.service.NotificationService;
 import vn.edu.vju.lms.service.QuestionRules;
+import vn.edu.vju.lms.service.ReferenceViews;
 import vn.edu.vju.lms.wrapper.LessonWrappers.LessonDetail;
 import vn.edu.vju.lms.wrapper.LessonWrappers.LessonItem;
 import vn.edu.vju.lms.wrapper.LessonWrappers.LessonStudentRow;
@@ -76,11 +78,16 @@ public class LessonServiceImpl implements LessonService {
     private final AssessmentGrader grader;
     private final NotificationService notifications;
     private final ObjectMapper mapper;
+    private final ReferenceViews views;
+    private final IVideoWatchDao watchDao;
 
     public LessonServiceImpl(ILessonDao lessonDao, IReferenceItemDao referenceDao, IQuestionDao questionDao,
             ILessonProgressDao progressDao, IAttemptDao attemptDao, IMaterialFeedbackDao feedbackDao,
             ILessonReviewDao reviewDao, AccessPolicy access, CourseCards cards, FileStorageService storage,
-            LearningMetrics metrics, AssessmentGrader grader, NotificationService notifications, ObjectMapper mapper) {
+            LearningMetrics metrics, AssessmentGrader grader, NotificationService notifications, ObjectMapper mapper,
+            ReferenceViews views, IVideoWatchDao watchDao) {
+        this.views = views;
+        this.watchDao = watchDao;
         this.lessonDao = lessonDao;
         this.referenceDao = referenceDao;
         this.questionDao = questionDao;
@@ -211,7 +218,7 @@ public class LessonServiceImpl implements LessonService {
         ref.setFileSize(stored.size());
         ref.setMime(stored.mime());
         referenceDao.persist(ref);
-        return reference(ref, Map.of(), 0, false);
+        return views.forStaff(ref);
     }
 
     @Override
@@ -225,11 +232,13 @@ public class LessonServiceImpl implements LessonService {
         ReferenceItem ref = newReference(lesson, "LINK", request.title().trim());
         ref.setUrl(url);
         referenceDao.persist(ref);
-        return reference(ref, Map.of(), 0, false);
+        return views.forStaff(ref);
     }
 
-    private ReferenceItem newReference(Lesson lesson, String kind, String title) {
+    /** A new reference of the lesson; on a published lesson it waits for "Cập nhật" (pending CREATE). */
+    public static ReferenceItem newReference(Lesson lesson, String kind, String title) {
         ReferenceItem ref = new ReferenceItem();
+        ref.setCreatedBy(UserPrincipal.current().id());
         ref.setId(UUID.randomUUID().toString());
         ref.setLessonId(lesson.getId());
         ref.setKind(kind);
@@ -253,7 +262,15 @@ public class LessonServiceImpl implements LessonService {
             ref.setPendingAction(DELETE);
             return;
         }
+        removeReference(ref);
+    }
+
+    /** Deletes the reference with its file and, for a video, every student's watch position. */
+    private void removeReference(ReferenceItem ref) {
         storage.delete(ref.getFilePath());
+        if (ReferenceViews.isVideo(ref)) {
+            watchDao.deleteByReference(ref.getId());
+        }
         referenceDao.remove(ref);
     }
 
@@ -316,7 +333,8 @@ public class LessonServiceImpl implements LessonService {
         for (ReferenceItem ref : referenceDao.findByLesson(lessonId)) {
             if (ref.getPendingAction() != null) {
                 changes.add(new PendingChange("REFERENCE", ref.getPendingAction(),
-                        "Tài liệu · " + (DELETE.equals(ref.getPendingAction()) ? "Sẽ xóa" : "Mới"), ref.getTitle()));
+                        (ReferenceViews.isVideo(ref) ? "Video · " : "Tài liệu · ")
+                                + (DELETE.equals(ref.getPendingAction()) ? "Sẽ xóa" : "Mới"), ref.getTitle()));
             }
         }
         List<Attempt> submitted = attemptDao.findByLesson(lessonId).stream().filter(a -> a.getSubmittedAt() != null).toList();
@@ -359,8 +377,7 @@ public class LessonServiceImpl implements LessonService {
         }
         for (ReferenceItem ref : referenceDao.findByLesson(lessonId)) {
             if (DELETE.equals(ref.getPendingAction())) {
-                storage.delete(ref.getFilePath());
-                referenceDao.remove(ref);
+                removeReference(ref);
             } else {
                 ref.setPendingAction(null);
             }
@@ -395,8 +412,7 @@ public class LessonServiceImpl implements LessonService {
         clearPendingSlide(lesson);
         for (ReferenceItem ref : referenceDao.findByLesson(lessonId)) {
             if (LearningMetrics.CREATE.equals(ref.getPendingAction())) {
-                storage.delete(ref.getFilePath());
-                referenceDao.remove(ref);
+                removeReference(ref);
             } else {
                 ref.setPendingAction(null);
             }
@@ -435,7 +451,8 @@ public class LessonServiceImpl implements LessonService {
             throw new ResourceNotFoundException("Không tìm thấy tài liệu.");
         }
         if (!"FILE".equals(ref.getKind())) {
-            throw new BusinessRuleException("Tài liệu này là liên kết ngoài.");
+            throw new BusinessRuleException(ReferenceViews.isVideo(ref) ? "Video được phát trong trang bài học."
+                    : "Tài liệu này là liên kết ngoài.");
         }
         return new FileDownload(storage.load(ref.getFilePath()), ref.getFileName(), ref.getMime());
     }
@@ -520,8 +537,7 @@ public class LessonServiceImpl implements LessonService {
         List<String> students = cards.studentIds(course.getId());
         Map<String, Integer> opened = new HashMap<>();
         progressDao.findByLesson(lesson.getId()).forEach(p -> p.getOpenedRefs().forEach(r -> opened.merge(r, 1, Integer::sum)));
-        List<ReferenceView> refs = referenceDao.findByLesson(lesson.getId()).stream()
-                .map(r -> reference(r, opened, students.size(), false)).toList();
+        List<ReferenceView> refs = views.forStaff(referenceDao.findByLesson(lesson.getId()), opened, students.size());
         SlideInfo slide = metrics.hasSlide(lesson) ? new SlideInfo(lesson.getSlideFileName(), lesson.getSlidePages(),
                 lesson.getSlideSize(), "/api/files/slides/" + lesson.getId(), false,
                 LearningMetrics.minutes(lesson.getSlidePages() == null ? 0 : lesson.getSlidePages())) : null;
@@ -534,11 +550,5 @@ public class LessonServiceImpl implements LessonService {
                 new PhaseSettings(LearningMetrics.POST, lesson.getPostOpenAt(), lesson.getPostCloseAt(), lesson.getPostTitle(),
                         metrics.durationOf(lesson)),
                 students.size());
-    }
-
-    static ReferenceView reference(ReferenceItem r, Map<String, Integer> opened, int total, boolean forStudent) {
-        return new ReferenceView(r.getId(), r.getKind(), r.getTitle(), r.getUrl(), r.getFileName(), r.getFileSize(),
-                r.getMime(), r.getCreatedAt(), forStudent ? null : opened.getOrDefault(r.getId(), 0),
-                forStudent ? null : total, forStudent ? null : r.getPendingAction(), null);
     }
 }

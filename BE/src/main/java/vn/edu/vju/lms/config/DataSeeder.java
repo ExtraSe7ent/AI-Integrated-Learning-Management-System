@@ -36,6 +36,7 @@ import vn.edu.vju.lms.dao.IMaterialFeedbackDao;
 import vn.edu.vju.lms.dao.INotificationDao;
 import vn.edu.vju.lms.dao.IQuestionDao;
 import vn.edu.vju.lms.dao.IReferenceItemDao;
+import vn.edu.vju.lms.dao.IVideoWatchDao;
 import vn.edu.vju.lms.dao.IUserAccountDao;
 import vn.edu.vju.lms.entity.Appeal;
 import vn.edu.vju.lms.entity.Attempt;
@@ -54,6 +55,9 @@ import vn.edu.vju.lms.entity.MaterialFeedback;
 import vn.edu.vju.lms.entity.Notification;
 import vn.edu.vju.lms.entity.Question;
 import vn.edu.vju.lms.entity.ReferenceItem;
+import vn.edu.vju.lms.entity.VideoWatch;
+import vn.edu.vju.lms.service.VideoLinks;
+import vn.edu.vju.lms.service.VideoProcessingService;
 import vn.edu.vju.lms.entity.UserAccount;
 import vn.edu.vju.lms.security.Role;
 import vn.edu.vju.lms.service.AssessmentGrader;
@@ -105,6 +109,7 @@ public class DataSeeder implements ApplicationRunner {
     private final IFeedbackMessageDao feedbackMessages;
     private final ILessonReviewDao reviews;
     private final INotificationDao notifications;
+    private final IVideoWatchDao watches;
 
     private final Random random = new Random(20261127);
     private Instant now;
@@ -116,7 +121,8 @@ public class DataSeeder implements ApplicationRunner {
             IQuestionDao questions, ILessonProgressDao progress, IAttemptDao attempts, IAppealDao appeals,
             ILiveSessionDao liveSessions, ILiveQuestionDao liveQuestions, ILiveParticipantDao liveParticipants,
             ILiveAnswerDao liveAnswers, IMaterialFeedbackDao feedback, IFeedbackMessageDao feedbackMessages,
-            ILessonReviewDao reviews, INotificationDao notifications) {
+            ILessonReviewDao reviews, INotificationDao notifications, IVideoWatchDao watches) {
+        this.watches = watches;
         this.properties = properties;
         this.tx = tx;
         this.encoder = encoder;
@@ -214,6 +220,13 @@ public class DataSeeder implements ApplicationRunner {
         l1.setPostCloseAt(now.plus(Duration.ofDays(7)));
         ReferenceItem guide = fileReference(l1, "Bài giảng RESTful API", "Bai_giang_RESTful_API.pdf");
         ReferenceItem link = linkReference(l1, "HTTP: tổng quan và phương thức", "https://developer.mozilla.org/vi/docs/Web/HTTP/Overview");
+        // Video trong tài liệu tham khảo (mục 2.10, 3.11): một video YouTube công khai, một video tải lên đã xử lý xong
+        // và một tệp tải lên không đọc được (nhãn "Lỗi xử lý", chỉ giảng viên thấy).
+        ReferenceItem youtube = youtubeReference(l1, "REST API là gì? · IBM Technology", "lsMQRaeKNDk", 552,
+                "Giới thiệu REST là gì, các nguyên tắc cơ bản và cách một yêu cầu HTTP đi từ trình duyệt đến máy chủ.");
+        ReferenceItem demo = uploadedVideo(l1, "Demo Postman bài 1", "Demo_Postman_Bai1.webm", 48,
+                "Gọi thử API thư viện bằng Postman: GET, POST, PATCH, DELETE và đọc mã trạng thái trả về.");
+        failedVideo(l1, "Huong_dan_Swagger.mov");
         Question p1 = mcq(l1, "PRE", 1, "REST là viết tắt của cụm từ nào?",
                 List.of("Representational State Transfer", "Remote Execution Service Tool", "Reliable Static Transfer", "Request State Table"), 0, 1,
                 "REST = Representational State Transfer (Roy Fielding, 2000).");
@@ -265,13 +278,23 @@ public class DataSeeder implements ApplicationRunner {
         for (int i = 0; i < cse301Students.size(); i++) {
             String s = cse301Students.get(i);
             if (s.equals(STUDENT)) {
-                record(l1, s, 2, false, List.of(), daysAgo(0).minus(Duration.ofHours(3)));
+                record(l1, s, 2, false, List.of(youtube.getId()), daysAgo(0).minus(Duration.ofHours(3)));
+                watch(youtube, s, 221, false);
                 continue;
             }
             boolean inactive = i >= 31;
             Instant access = inactive ? daysAgo(6 + i % 3) : now.minus(Duration.ofHours(2 + i * 3L));
             boolean viewed = i < 29;
-            record(l1, s, viewed ? 4 : 1 + i % 3, viewed, i % 3 == 0 ? List.of(guide.getId(), link.getId()) : List.of(guide.getId()), access);
+            List<String> opened = new ArrayList<>(i % 3 == 0 ? List.of(guide.getId(), link.getId()) : List.of(guide.getId()));
+            if (i < 21) {
+                opened.add(youtube.getId());
+                watch(youtube, s, i < 14 ? 552 : 100 + i * 10, i < 14);
+            }
+            if (i < 9) {
+                opened.add(demo.getId());
+                watch(demo, s, i < 6 ? 48 : 20, i < 6);
+            }
+            record(l1, s, viewed ? 4 : 1 + i % 3, viewed, opened, access);
             if (i < 24) {
                 record(l2, s, i < 12 ? 6 : 3, i < 12, List.of(), access.minus(Duration.ofHours(1)));
             }
@@ -469,6 +492,74 @@ public class DataSeeder implements ApplicationRunner {
         ReferenceItem r = reference(lesson, "LINK", title);
         r.setUrl(url);
         return references.persist(r);
+    }
+
+    private ReferenceItem youtubeReference(Lesson lesson, String title, String videoId, int seconds, String description) {
+        ReferenceItem r = video(lesson, title, VideoProcessingService.READY, description);
+        r.setVideoSource(VideoLinks.YOUTUBE);
+        r.setVideoId(videoId);
+        r.setUrl("https://www.youtube.com/watch?v=" + videoId);
+        r.setThumbnailUrl(VideoLinks.youtubeThumbnail(videoId));
+        r.setDurationSeconds(seconds);
+        return references.persist(r);
+    }
+
+    private ReferenceItem uploadedVideo(Lesson lesson, String title, String resource, int seconds, String description) {
+        ReferenceItem r = video(lesson, title, VideoProcessingService.READY, description);
+        try (InputStream in = new ClassPathResource("seed/" + resource).getInputStream()) {
+            FileStorageService.Stored stored = storage.save(in, "lessons/" + lesson.getId() + "/videos", resource,
+                    new ClassPathResource("seed/" + resource).contentLength(), "video/webm");
+            r.setFilePath(stored.path());
+            r.setFileSize(stored.size());
+        } catch (Exception e) {
+            throw new IllegalStateException("Không nạp được video mẫu " + resource, e);
+        }
+        r.setVideoSource(VideoLinks.UPLOAD);
+        r.setFileName(resource);
+        r.setMime("video/webm");
+        r.setDurationSeconds(seconds);
+        return references.persist(r);
+    }
+
+    /** A .mov whose content is not a video: processing failed with "Không đọc được định dạng video". */
+    private void failedVideo(Lesson lesson, String fileName) {
+        ReferenceItem r = video(lesson, fileName.substring(0, fileName.lastIndexOf('.')), VideoProcessingService.FAILED, null);
+        byte[] junk = "Không phải video".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try {
+            FileStorageService.Stored stored = storage.save(new java.io.ByteArrayInputStream(junk),
+                    "lessons/" + lesson.getId() + "/videos", fileName, junk.length, "video/quicktime");
+            r.setFilePath(stored.path());
+            r.setFileSize(stored.size());
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+        r.setVideoSource(VideoLinks.UPLOAD);
+        r.setFileName(fileName);
+        r.setMime("video/quicktime");
+        r.setStatusMessage(VideoProcessingService.UNREADABLE);
+        references.persist(r);
+    }
+
+    private ReferenceItem video(Lesson lesson, String title, String status, String description) {
+        ReferenceItem r = reference(lesson, "VIDEO", title);
+        r.setVideoStatus(status);
+        r.setDescription(description);
+        r.setCreatedBy(LECTURER);
+        r.setCreatedAt(daysAgo(1));
+        return r;
+    }
+
+    private void watch(ReferenceItem video, String student, int seconds, boolean completed) {
+        VideoWatch w = new VideoWatch();
+        w.setId(UUID.randomUUID().toString());
+        w.setReferenceId(video.getId());
+        w.setLessonId(video.getLessonId());
+        w.setStudentId(student);
+        w.setPositionSeconds(completed ? 0 : seconds);
+        w.setFurthestSeconds(seconds);
+        w.setCompleted(completed);
+        w.setUpdatedAt(now);
+        watches.persist(w);
     }
 
     private ReferenceItem reference(Lesson lesson, String kind, String title) {

@@ -17,4 +17,9 @@ public class ReferenceItemDaoImpl extends HibernateGenericDao<String, ReferenceI
     public List<ReferenceItem> findByLesson(String value) {
         return where("lessonId", value, "e.createdAt");
     }
+
+    @Override
+    public List<ReferenceItem> findByVideoStatus(String value) {
+        return where("videoStatus", value, null);
+    }
 }

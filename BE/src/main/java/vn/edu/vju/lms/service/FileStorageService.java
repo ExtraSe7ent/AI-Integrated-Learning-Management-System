@@ -25,12 +25,20 @@ import vn.edu.vju.lms.config.LmsProperties;
 @Service
 public class FileStorageService {
 
+    /** Video formats accepted for upload (mục 3.11 bước 5) and the type they are served with. */
+    public static final java.util.Map<String, String> VIDEO_TYPES = java.util.Map.of(
+            "mp4", "video/mp4", "m4v", "video/mp4", "mov", "video/quicktime", "webm", "video/webm");
+
     private final Path root;
     private final long maxBytes;
+    private final long maxVideoBytes;
+    private final long maxVideoMb;
 
     public FileStorageService(LmsProperties properties) {
         this.root = Path.of(properties.getStorage().getRoot()).toAbsolutePath().normalize();
         this.maxBytes = properties.getStorage().getMaxMb() * 1024 * 1024;
+        this.maxVideoMb = properties.getVideo().getMaxMb();
+        this.maxVideoBytes = maxVideoMb * 1024 * 1024;
     }
 
     public record Stored(String path, String fileName, long size, String mime) {
@@ -43,9 +51,37 @@ public class FileStorageService {
         if (file.getSize() > maxBytes) {
             throw new BusinessRuleException("Tệp vượt quá dung lượng cho phép (tối đa 50 MB).");
         }
+        return write(file, folder, file.getContentType());
+    }
+
+    /** An uploaded video: MP4, MOV or WebM up to lms.video.max-mb (500 MB). */
+    public Stored storeVideo(MultipartFile file, String folder) {
+        if (file == null || file.isEmpty()) {
+            throw new BusinessRuleException("Chưa chọn video.");
+        }
+        String type = VIDEO_TYPES.get(extension(file.getOriginalFilename()));
+        if (type == null) {
+            throw new BusinessRuleException("Chỉ nhận video MP4, MOV hoặc WebM.");
+        }
+        if (file.getSize() > maxVideoBytes) {
+            throw new BusinessRuleException("Video vượt quá dung lượng cho phép (tối đa " + maxVideoMb + " MB).");
+        }
+        return write(file, folder, type);
+    }
+
+    /** Absolute path of a stored file, for reading it on the server. */
+    public Path resolve(String relative) {
+        Path path = root.resolve(relative).normalize();
+        if (!path.startsWith(root)) {
+            throw new BusinessRuleException("Đường dẫn tệp không hợp lệ.");
+        }
+        return path;
+    }
+
+    private Stored write(MultipartFile file, String folder, String mime) {
         String original = cleanName(file.getOriginalFilename());
         try (InputStream in = file.getInputStream()) {
-            return save(in, folder, original, file.getSize(), file.getContentType());
+            return save(in, folder, original, file.getSize(), mime);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
