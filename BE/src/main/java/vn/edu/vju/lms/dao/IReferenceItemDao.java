@@ -7,4 +7,6 @@ import vn.edu.vju.lms.entity.ReferenceItem;
 public interface IReferenceItemDao extends IGenericDao<String, ReferenceItem> {
 
     List<ReferenceItem> findByLesson(String value);
+
+    List<ReferenceItem> findByVideoStatus(String value);
 }

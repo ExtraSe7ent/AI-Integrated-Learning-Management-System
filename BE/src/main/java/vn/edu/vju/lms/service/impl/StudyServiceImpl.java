@@ -5,6 +5,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -17,6 +19,7 @@ import vn.edu.vju.lms.dao.IEnrollmentDao;
 import vn.edu.vju.lms.dao.ILiveParticipantDao;
 import vn.edu.vju.lms.dao.ILiveSessionDao;
 import vn.edu.vju.lms.dao.IReferenceItemDao;
+import vn.edu.vju.lms.dao.IVideoWatchDao;
 import vn.edu.vju.lms.entity.Course;
 import vn.edu.vju.lms.entity.Enrollment;
 import vn.edu.vju.lms.entity.Lesson;
@@ -25,15 +28,18 @@ import vn.edu.vju.lms.entity.LiveParticipant;
 import vn.edu.vju.lms.entity.LiveSession;
 import vn.edu.vju.lms.entity.Question;
 import vn.edu.vju.lms.entity.ReferenceItem;
+import vn.edu.vju.lms.entity.VideoWatch;
 import vn.edu.vju.lms.security.AccessPolicy;
 import vn.edu.vju.lms.security.UserPrincipal;
 import vn.edu.vju.lms.service.CourseCards;
 import vn.edu.vju.lms.service.LearningMetrics;
+import vn.edu.vju.lms.service.ReferenceViews;
 import vn.edu.vju.lms.service.StudyService;
 import vn.edu.vju.lms.service.TextNormalizer;
 import vn.edu.vju.lms.wrapper.CourseWrappers.CourseCard;
 import vn.edu.vju.lms.wrapper.LessonWrappers.ReferenceView;
 import vn.edu.vju.lms.wrapper.LessonWrappers.SlideInfo;
+import vn.edu.vju.lms.wrapper.LessonWrappers.WatchInfo;
 import vn.edu.vju.lms.wrapper.StudyWrappers.Activity;
 import vn.edu.vju.lms.wrapper.StudyWrappers.AssignmentRow;
 import vn.edu.vju.lms.wrapper.StudyWrappers.ContinueCard;
@@ -46,6 +52,7 @@ import vn.edu.vju.lms.wrapper.StudyWrappers.SelfStudyRow;
 import vn.edu.vju.lms.wrapper.StudyWrappers.StudentLesson;
 import vn.edu.vju.lms.wrapper.StudyWrappers.StudentOverview;
 import vn.edu.vju.lms.wrapper.StudyWrappers.TaskItem;
+import vn.edu.vju.lms.wrapper.StudyWrappers.VideoProgressRequest;
 
 @Service
 public class StudyServiceImpl implements StudyService {
@@ -60,10 +67,14 @@ public class StudyServiceImpl implements StudyService {
     private final AccessPolicy access;
     private final CourseCards cards;
     private final LearningMetrics metrics;
+    private final ReferenceViews views;
+    private final IVideoWatchDao watchDao;
 
     public StudyServiceImpl(ICourseDao courseDao, IEnrollmentDao enrollmentDao, 
             IReferenceItemDao referenceDao, ILiveSessionDao liveSessionDao, ILiveParticipantDao participantDao,
-            AccessPolicy access, CourseCards cards, LearningMetrics metrics) {
+            AccessPolicy access, CourseCards cards, LearningMetrics metrics, ReferenceViews views, IVideoWatchDao watchDao) {
+        this.views = views;
+        this.watchDao = watchDao;
         this.courseDao = courseDao;
         this.enrollmentDao = enrollmentDao;
         this.referenceDao = referenceDao;
@@ -168,10 +179,10 @@ public class StudyServiceImpl implements StudyService {
         Course course = access.course(lesson.getCourseId());
         List<ReferenceItem> refs = preview ? referenceDao.findByLesson(lesson.getId()).stream()
                 .filter(r -> !"DELETE".equals(r.getPendingAction())).toList() : metrics.liveReferences(lesson.getId());
-        Set<String> opened = progress == null ? Set.of() : Set.copyOf(progress.getOpenedRefs());
-        List<ReferenceView> references = refs.stream().map(r -> new ReferenceView(r.getId(), r.getKind(), r.getTitle(),
-                r.getUrl(), r.getFileName(), r.getFileSize(), r.getMime(), r.getCreatedAt(), null, null, null,
-                opened.contains(r.getId()))).toList();
+        List<String> opened = progress == null ? List.of() : progress.getOpenedRefs();
+        Map<String, VideoWatch> watches = preview ? Map.of() : watchDao.findByLessonAndStudent(lesson.getId(), studentId).stream()
+                .collect(Collectors.toMap(VideoWatch::getReferenceId, w -> w, (a, b) -> a));
+        List<ReferenceView> references = views.forStudent(refs, opened, watches);
         boolean pendingSlide = preview && lesson.getPendingSlidePath() != null;
         Integer pages = pendingSlide ? lesson.getPendingSlidePages() : lesson.getSlidePages();
         boolean hasSlide = pendingSlide || metrics.hasSlide(lesson);
@@ -210,6 +221,10 @@ public class StudyServiceImpl implements StudyService {
         if (LearningMetrics.CREATE.equals(ref.getPendingAction())) {
             throw new ResourceNotFoundException("Không tìm thấy tài liệu.");
         }
+        markOpened(lesson, referenceId);
+    }
+
+    private void markOpened(Lesson lesson, String referenceId) {
         LessonProgress progress = metrics.progressOrCreate(lesson, UserPrincipal.current().id());
         if (!progress.getOpenedRefs().contains(referenceId)) {
             List<String> opened = new ArrayList<>(progress.getOpenedRefs());
@@ -217,6 +232,44 @@ public class StudyServiceImpl implements StudyService {
             progress.setOpenedRefs(opened);
         }
         progress.setLastAccessAt(Instant.now());
+    }
+
+    /** Longest duration a player may report for a video that has none yet (24 hours). */
+    private static final int MAX_DURATION = 24 * 3600;
+
+    @Override
+    @Transactional
+    public WatchInfo videoProgress(String referenceId, VideoProgressRequest request) {
+        ReferenceItem ref = referenceDao.findById(referenceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy video."));
+        Lesson lesson = access.lessonForStudent(ref.getLessonId());
+        if (!ReferenceViews.isVideo(ref) || !ReferenceViews.playable(ref) || LearningMetrics.CREATE.equals(ref.getPendingAction())) {
+            throw new ResourceNotFoundException("Không tìm thấy video.");
+        }
+        String me = UserPrincipal.current().id();
+        Integer duration = ref.getDurationSeconds();
+        if (duration == null && request.durationSeconds() != null && request.durationSeconds() > 0
+                && request.durationSeconds() <= MAX_DURATION) {
+            duration = request.durationSeconds();
+            ref.setDurationSeconds(duration);
+        }
+        VideoWatch watch = watchDao.find(referenceId, me).orElseGet(() -> {
+            VideoWatch created = new VideoWatch();
+            created.setId(UUID.randomUUID().toString());
+            created.setReferenceId(referenceId);
+            created.setLessonId(lesson.getId());
+            created.setStudentId(me);
+            return watchDao.persist(created);
+        });
+        int position = duration == null ? request.positionSeconds() : Math.min(request.positionSeconds(), duration);
+        watch.setPositionSeconds(position);
+        watch.setFurthestSeconds(Math.max(watch.getFurthestSeconds(), position));
+        if (request.ended() || duration != null && duration > 0 && watch.getFurthestSeconds() >= duration - 1) {
+            watch.setCompleted(true);
+        }
+        watch.setUpdatedAt(Instant.now());
+        markOpened(lesson, referenceId);
+        return ReferenceViews.watch(ref, watch);
     }
 
     @Override

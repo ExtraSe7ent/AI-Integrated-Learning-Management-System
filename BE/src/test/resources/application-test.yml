@@ -17,3 +17,7 @@ lms:
     internal-key: test-mcp-internal-key-0123456789-abcdefghijkl
   storage:
     root: ./target/test-storage
+  video:
+    # Không gọi YouTube/Vimeo khi chạy test; kiểm tra video ngay sau khi tải lên.
+    lookup-enabled: false
+    async-processing: false

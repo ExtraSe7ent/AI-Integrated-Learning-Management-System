@@ -86,3 +86,55 @@ export async function openFile(path: string, fileName?: string, download = false
   }
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
+
+/**
+ * Multipart upload with progress (XMLHttpRequest, since fetch has no upload progress). The request keeps going if
+ * the dialog that started it is closed; abort() cancels it ("Hủy tải").
+ */
+export function upload<T>(path: string, form: FormData, onProgress: (loaded: number, total: number) => void) {
+  const xhr = new XMLHttpRequest();
+  const promise = new Promise<T>((resolve, reject) => {
+    xhr.open("POST", path);
+    const token = getToken();
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded, e.total);
+    };
+    xhr.onload = () => {
+      let parsed: { message?: string; code?: string } | undefined;
+      try {
+        parsed = xhr.responseText ? JSON.parse(xhr.responseText) : undefined;
+      } catch {
+        parsed = undefined;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(parsed as T);
+      else
+        reject(
+          new ApiError(
+            xhr.status,
+            parsed?.message ?? (xhr.status === 413 ? "Tệp vượt quá dung lượng máy chủ cho phép." : "Máy chủ từ chối yêu cầu."),
+            parsed?.code,
+          ),
+        );
+    };
+    xhr.onerror = () => reject(new ApiError(0, "Không kết nối được máy chủ. Vui lòng thử lại."));
+    xhr.onabort = () => reject(new ApiError(0, "Đã hủy tải lên.", "ABORTED"));
+    xhr.send(form);
+  });
+  return { promise, abort: () => xhr.abort() };
+}
+
+/** POST that still goes out while the page is closing (vị trí đang xem video). */
+export function sendKeepalive(path: string, body: unknown) {
+  const token = getToken();
+  try {
+    fetch(path, {
+      method: "POST",
+      keepalive: true,
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(body),
+    }).catch(() => undefined);
+  } catch {
+    /* The position is saved again at the next progress tick. */
+  }
+}

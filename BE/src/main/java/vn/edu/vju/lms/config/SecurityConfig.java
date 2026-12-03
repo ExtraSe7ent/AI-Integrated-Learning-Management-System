@@ -35,6 +35,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/login", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // Server-to-server from the MCP service; every handler checks the shared service key itself.
                         .requestMatchers("/internal/agent/**").permitAll()
+                        // A <video> element cannot send the login header; the signed token in the address is checked.
+                        .requestMatchers(HttpMethod.GET, "/api/media/videos/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e.authenticationEntryPoint(
                         (request, response, ex) -> response.sendError(HttpServletResponse.SC_UNAUTHORIZED)))

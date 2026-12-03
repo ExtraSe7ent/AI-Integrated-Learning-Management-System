@@ -67,6 +67,12 @@ public class StudentRestImpl implements StudentRest {
     }
 
     @Override
+    public ResponseEntity<vn.edu.vju.lms.wrapper.LessonWrappers.WatchInfo> videoProgress(String referenceId,
+            vn.edu.vju.lms.wrapper.StudyWrappers.VideoProgressRequest request) {
+        return ResponseEntity.ok(study.videoProgress(referenceId, request));
+    }
+
+    @Override
     public ResponseEntity<PreClassView> preClass(String lessonId) {
         return ResponseEntity.ok(assessment.preClass(lessonId));
     }

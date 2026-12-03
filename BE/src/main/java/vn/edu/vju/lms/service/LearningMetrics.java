@@ -171,7 +171,8 @@ public class LearningMetrics {
     }
 
     public List<ReferenceItem> liveReferences(String lessonId) {
-        return referenceDao.findByLesson(lessonId).stream().filter(r -> !CREATE.equals(r.getPendingAction())).toList();
+        return referenceDao.findByLesson(lessonId).stream().filter(r -> !CREATE.equals(r.getPendingAction()))
+                .filter(ReferenceViews::playable).toList();
     }
 
     public Optional<LessonProgress> progress(String lessonId, String studentId) {
@@ -243,7 +244,8 @@ public class LearningMetrics {
         if (!refs.isEmpty()) {
             boolean allOpened = progress.map(p -> refs.stream().allMatch(r -> p.getOpenedRefs().contains(r.getId())))
                     .orElse(false);
-            String kinds = String.join(", ", refs.stream().map(r -> "LINK".equals(r.getKind()) ? "Link" : kindOf(r))
+            String kinds = String.join(", ", refs.stream().sorted(ReferenceViews.ORDER)
+                    .map(r -> "LINK".equals(r.getKind()) ? "Link" : ReferenceViews.isVideo(r) ? "Video" : kindOf(r))
                     .distinct().toList());
             activities.add(new Activity("REFERENCES", "Tài liệu tham khảo", refs.size() + " tài liệu · " + kinds,
                     allOpened, false));

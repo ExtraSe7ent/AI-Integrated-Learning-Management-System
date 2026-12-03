@@ -23,6 +23,10 @@ public interface StudyService {
 
     void openReference(String referenceId);
 
+    /** Position in a reference video (mục 2.10): resume point, furthest point and "Đã xem hết". */
+    vn.edu.vju.lms.wrapper.LessonWrappers.WatchInfo videoProgress(String referenceId,
+            vn.edu.vju.lms.wrapper.StudyWrappers.VideoProgressRequest request);
+
     ResultsView results(String courseId);
 
     ResultsView resultsFor(String courseId, String studentId);
