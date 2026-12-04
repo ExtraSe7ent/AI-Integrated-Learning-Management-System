@@ -192,8 +192,9 @@ export type TaskItem = {
   dueAt?: string;
   urgency: "URGENT" | "SOON" | "NORMAL";
 };
-export type StudentOverview = { continueLearning?: ContinueCard; tasks: TaskItem[] };
-export type Activity = { key: "SLIDE" | "REFERENCES" | "PRE" | "POST"; title: string; subtitle: string; done: boolean; locked: boolean };
+export type AppealItem = { id: string; courseId: string; question: string; courseName: string; createdAt: string; status: "PENDING" | "REVIEWED" };
+export type StudentOverview = { continueLearning?: ContinueCard; tasks: TaskItem[]; appeals: AppealItem[] };
+export type Activity = { key: "SLIDE" | "VIDEO" | "REFERENCES" | "PRE" | "POST"; title: string; subtitle: string; done: boolean; locked: boolean };
 export type OutlineLesson = { id: string; title: string; position: number; doneCount: number; totalCount: number; activities: Activity[] };
 export type CourseOutline = { course: CourseCard; progress: number; lessons: OutlineLesson[] };
 export type StudentLesson = {
@@ -207,6 +208,7 @@ export type StudentLesson = {
   slidePage: number;
   slideDone: boolean;
   references: ReferenceView[];
+  videos: ReferenceView[];
   preview: boolean;
 };
 export type ProgressResult = { slideDone: boolean; justCompleted: boolean; courseProgress: number };

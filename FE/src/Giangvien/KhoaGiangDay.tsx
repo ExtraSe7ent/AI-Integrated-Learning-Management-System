@@ -44,10 +44,11 @@ export function KhoaGiangDay() {
       />
       {shown.length === 0 && <Empty title="Không có khóa học phù hợp" />}
       <div className="course-grid">
-        {shown.map((c) => (
+        {shown.map((c, i) => (
           <CourseCardView
             key={c.id}
             course={c}
+            index={i}
             chips={
               c.openFeedback ? (
                 <button className="badge red" style={{ border: 0, alignSelf: "flex-start" }} onClick={() => navigate(`/giang-vien/khoa-hoc/${c.id}/gop-y`)}>
@@ -56,7 +57,7 @@ export function KhoaGiangDay() {
               ) : null
             }
           >
-            <button className="btn primary" onClick={() => navigate(`/giang-vien/khoa-hoc/${c.id}`)}>
+            <button className="btn primary block" onClick={() => navigate(`/giang-vien/khoa-hoc/${c.id}`)}>
               Xem khóa học
             </button>
           </CourseCardView>

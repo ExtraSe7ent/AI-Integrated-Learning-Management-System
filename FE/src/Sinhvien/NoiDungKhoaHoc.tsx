@@ -175,6 +175,7 @@ function ActivityView({
   onGo: (key: Key) => void;
   onChanged: () => void;
 }) {
+  if (activity === "VIDEO") return <Videos videos={lesson.videos ?? []} preview={preview} onChanged={onChanged} />;
   if (activity === "REFERENCES") return <References refs={lesson.references} preview={preview} onChanged={onChanged} />;
   if ((activity === "PRE" || activity === "POST") && preview)
     return (
@@ -209,21 +210,14 @@ function ActivityView({
   );
 }
 
-/** Danh sách tài liệu tham khảo của bài (Hình 12): video ở đầu, sau đó tệp và liên kết ngoài. */
-function References({ refs, preview, onChanged }: { refs: ReferenceView[]; preview?: boolean; onChanged: () => void }) {
+/** Danh sách video bài học (tách riêng khỏi tài liệu tham khảo). */
+function Videos({ videos: refs, preview, onChanged }: { videos: ReferenceView[]; preview?: boolean; onChanged: () => void }) {
   const [params, setParams] = useSearchParams();
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [watches, setWatches] = useState<Record<string, WatchInfo>>({});
-  if (refs.length === 0) return <div className="card"><Empty title="Bài học chưa có tài liệu tham khảo" /></div>;
-  const mark = async (ref: ReferenceView) => {
-    if (preview || ref.opened || opened[ref.id]) return;
-    await studentApi.openReference(ref.id).catch(() => undefined);
-    setOpened((o) => ({ ...o, [ref.id]: true }));
-    onChanged();
-  };
+  if (refs.length === 0) return <div className="card"><Empty title="Bài học chưa có video" icon={<Video size={36} />} /></div>;
   const watchOf = (r: ReferenceView) => watches[r.id] ?? r.watch;
-  const videos = refs.filter((r) => r.kind === "VIDEO" && r.video);
-  const playing = videos.find((r) => r.id === params.get("video"));
+  const playing = refs.find((r) => r.id === params.get("video"));
   const show = (id?: string) => {
     const next = new URLSearchParams(params);
     if (id) next.set("video", id);
@@ -236,7 +230,7 @@ function References({ refs, preview, onChanged }: { refs: ReferenceView[]; previ
       <VideoView
         key={playing.id}
         current={playing}
-        videos={videos}
+        videos={refs}
         watchOf={watchOf}
         preview={preview}
         onBack={() => show()}
@@ -254,59 +248,80 @@ function References({ refs, preview, onChanged }: { refs: ReferenceView[]; previ
   return (
     <div className="card flat">
       <div className="quiz-head">
-        <span className="strong">Tài liệu tham khảo</span>
-        <span className="muted small">{refs.length} tài liệu</span>
+        <span className="strong">Video bài học</span>
+        <span className="muted small">{refs.length} video</span>
       </div>
-      {refs.map((r) =>
-        r.kind === "VIDEO" && r.video ? (
-          <div className="list-item" key={r.id}>
-            <VideoThumb video={r.video} percent={watchOf(r)?.percent} onClick={() => show(r.id)} />
-            <div className="grow">
-              <div className="strong">{r.title}</div>
-              <div className="small muted">
-                {sourceLabel(r.video)}
-                {r.video.durationSeconds ? ` · ${durationLabel(r.video.durationSeconds)}` : ""} · {watchLabel(watchOf(r))}
-              </div>
+      {refs.map((r) => (
+        <div className="list-item" key={r.id}>
+          <VideoThumb video={r.video!} percent={watchOf(r)?.percent} onClick={() => show(r.id)} />
+          <div className="grow">
+            <div className="strong">{r.title}</div>
+            <div className="small muted">
+              {sourceLabel(r.video!)}
+              {r.video!.durationSeconds ? ` · ${durationLabel(r.video!.durationSeconds)}` : ""} · {watchLabel(watchOf(r))}
             </div>
-            <button className="btn sm" onClick={() => show(r.id)}>
-              <Play size={13} fill="currentColor" /> Xem video
-            </button>
           </div>
-        ) : (
-          <div className="list-item" key={r.id}>
-            <span className="icon-box red-soft">{r.kind === "LINK" ? <Link2 size={16} /> : <FileText size={16} />}</span>
-            <div className="grow">
-              <div className="strong">{r.title}</div>
-              <div className="small muted">
-                {r.kind === "LINK" ? "Liên kết ngoài" : `${r.fileName?.split(".").pop()?.toUpperCase()} · ${bytes(r.fileSize)}`}
-                {(r.opened || opened[r.id]) && " · Đã mở"}
-              </div>
+          <button className="btn sm" onClick={() => show(r.id)}>
+            <Play size={13} fill="currentColor" /> Xem video
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Danh sách tài liệu tham khảo của bài (Hình 12): chỉ tệp và liên kết ngoài (video đã tách riêng). */
+function References({ refs, preview, onChanged }: { refs: ReferenceView[]; preview?: boolean; onChanged: () => void }) {
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const nonVideoRefs = refs.filter((r) => r.kind !== "VIDEO");
+  if (nonVideoRefs.length === 0) return <div className="card"><Empty title="Bài học chưa có tài liệu tham khảo" /></div>;
+  const mark = async (ref: ReferenceView) => {
+    if (preview || ref.opened || opened[ref.id]) return;
+    await studentApi.openReference(ref.id).catch(() => undefined);
+    setOpened((o) => ({ ...o, [ref.id]: true }));
+    onChanged();
+  };
+
+  return (
+    <div className="card flat">
+      <div className="quiz-head">
+        <span className="strong">Tài liệu tham khảo</span>
+        <span className="muted small">{nonVideoRefs.length} tài liệu</span>
+      </div>
+      {nonVideoRefs.map((r) => (
+        <div className="list-item" key={r.id}>
+          <span className="icon-box red-soft">{r.kind === "LINK" ? <Link2 size={16} /> : <FileText size={16} />}</span>
+          <div className="grow">
+            <div className="strong">{r.title}</div>
+            <div className="small muted">
+              {r.kind === "LINK" ? "Liên kết ngoài" : `${r.fileName?.split(".").pop()?.toUpperCase()} · ${bytes(r.fileSize)}`}
+              {(r.opened || opened[r.id]) && " · Đã mở"}
             </div>
-            {r.kind === "FILE" && (
-              <button
-                className="btn ghost sm"
-                aria-label="Tải xuống"
-                onClick={() => {
-                  mark(r);
-                  openFile(`/api/files/references/${r.id}`, r.fileName, true);
-                }}
-              >
-                <Download size={15} />
-              </button>
-            )}
+          </div>
+          {r.kind === "FILE" && (
             <button
-              className="btn sm"
+              className="btn ghost sm"
+              aria-label="Tải xuống"
               onClick={() => {
                 mark(r);
-                if (r.kind === "LINK") window.open(r.url, "_blank", "noopener");
-                else openFile(`/api/files/references/${r.id}`, r.fileName);
+                openFile(`/api/files/references/${r.id}`, r.fileName, true);
               }}
             >
-              Mở <ExternalLink size={13} />
+              <Download size={15} />
             </button>
-          </div>
-        ),
-      )}
+          )}
+          <button
+            className="btn sm"
+            onClick={() => {
+              mark(r);
+              if (r.kind === "LINK") window.open(r.url, "_blank", "noopener");
+              else openFile(`/api/files/references/${r.id}`, r.fileName);
+            }}
+          >
+            Mở <ExternalLink size={13} />
+          </button>
+        </div>
+      ))}
     </div>
   );
 }

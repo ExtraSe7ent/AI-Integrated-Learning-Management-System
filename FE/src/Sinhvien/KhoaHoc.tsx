@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
 import { studentApi } from "../api/endpoints";
 import { CourseCardView, CourseFilters } from "../shared/CourseCard";
 import { Empty, Loading, useLoad } from "../shared/UI";
@@ -47,13 +48,13 @@ export function KhoaHoc() {
       />
       {shown.length === 0 && <Empty title="Không có khóa học phù hợp" />}
       <div className="course-grid">
-        {shown.map((c) => (
-          <CourseCardView key={c.id} course={c}>
+        {shown.map((c, i) => (
+          <CourseCardView key={c.id} course={c} index={i}>
             <button
-              className="btn primary"
+              className="btn primary block"
               onClick={() => navigate(`/sinh-vien/khoa-hoc/${c.id}${c.continueLessonId ? `?bai=${c.continueLessonId}` : ""}`)}
             >
-              {c.continueLabel ?? "Vào khóa học"}
+              {c.continueLabel ?? "Vào khóa học"} <ArrowRight size={18} />
             </button>
           </CourseCardView>
         ))}
