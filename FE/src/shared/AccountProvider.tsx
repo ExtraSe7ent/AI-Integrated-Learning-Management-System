@@ -1,79 +1,55 @@
-import { createContext, useContext, useEffect, useState } from "react";
-import type { ReactNode } from "react";
-import { useDemo } from "../data/DemoProvider";
-import type { ManagedUser } from "../Admin/model";
-import { api, ApiError, getToken, setToken } from "../api/client";
-const Context = createContext<{
-  account: ManagedUser | null;
-  signIn: (id: string, password: string) => Promise<ManagedUser | null>;
-  signOut: () => void;
-  changePassword: (old: string, next: string) => Promise<void>;
-}>({
-  account: null,
-  signIn: async () => null,
-  signOut: () => {},
-  changePassword: async () => {},
-});
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { authApi } from "../api/endpoints";
+import { getToken, setToken } from "../api/client";
+import type { Account, Role } from "../api/types";
+
+type AccountContext = {
+  account?: Account;
+  ready: boolean;
+  login: (username: string, password: string) => Promise<Account>;
+  logout: () => void;
+  setAccount: (account: Account) => void;
+};
+
+const Context = createContext<AccountContext>({} as AccountContext);
+
 export function AccountProvider({ children }: { children: ReactNode }) {
-  const { reload, bindAccount } = useDemo();
-  const [account, setAccount] = useState<ManagedUser | null>(null);
-  const [ready, setReady] = useState(!getToken());
-  async function enter(user: ManagedUser) {
-    if (!user.mustChange) await reload();
-    bindAccount(user);
-    setAccount(user);
-  }
+  const [account, setAccount] = useState<Account>();
+  const [ready, setReady] = useState(false);
+
   useEffect(() => {
-    if (ready) return;
-    api<ManagedUser>("/api/auth/me")
-      .then(enter)
-      .catch(() => {
-        setToken(null);
-        setAccount(null);
-        bindAccount(null);
-      })
-      .finally(() => setReady(true));
-    // Restores the session once, on page load.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  async function signIn(code: string, password: string) {
-    try {
-      const { token, account: user } = await api<{
-        token: string;
-        account: ManagedUser;
-      }>("/api/auth/login", {
-        method: "POST",
-        body: { username: code.trim(), password },
-      });
-      setToken(token);
-      await enter(user);
-      return user;
-    } catch (e) {
-      setToken(null);
-      setAccount(null);
-      bindAccount(null);
-      if (e instanceof ApiError && e.status === 401) return null;
-      throw e;
+    if (!getToken()) {
+      setReady(true);
+      return;
     }
-  }
-  async function changePassword(old: string, next: string) {
-    if (!account) throw Error("Đăng nhập trước khi đổi mật khẩu.");
-    const user = await api<ManagedUser>("/api/auth/change-password", {
-      method: "POST",
-      body: { oldPassword: old, newPassword: next },
-    });
-    await enter(user);
-  }
-  function signOut() {
+    authApi
+      .me()
+      .then(setAccount)
+      .catch(() => setToken(null))
+      .finally(() => setReady(true));
+  }, []);
+
+  const login = useCallback(async (username: string, password: string) => {
+    const result = await authApi.login(username, password);
+    setToken(result.token);
+    setAccount(result.account);
+    return result.account;
+  }, []);
+
+  const logout = useCallback(() => {
     setToken(null);
-    setAccount(null);
-    bindAccount(null);
-  }
-  if (!ready) return null;
-  return (
-    <Context.Provider value={{ account, signIn, signOut, changePassword }}>
-      {children}
-    </Context.Provider>
-  );
+    setAccount(undefined);
+  }, []);
+
+  return <Context.Provider value={{ account, ready, login, logout, setAccount }}>{children}</Context.Provider>;
 }
+
 export const useAccount = () => useContext(Context);
+
+export const ROLE_HOME: Record<Role, string> = {
+  "sinh-vien": "/sinh-vien/tong-quan",
+  "giang-vien": "/giang-vien/tong-quan",
+  "truong-nhom-hp": "/truong-nhom-hp/tong-quan",
+  "truong-khoa": "/truong-khoa/tong-quan",
+  admin: "/admin/tai-khoan",
+};

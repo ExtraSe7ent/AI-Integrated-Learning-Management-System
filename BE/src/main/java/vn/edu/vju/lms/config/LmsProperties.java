@@ -9,32 +9,19 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class LmsProperties {
 
     private String timeZone = "Asia/Ho_Chi_Minh";
-
-    /**
-     * Opening and due times are typed in the browser without a zone, so the server must read them in the zone the
-     * users' clocks show. A blank value means this machine's zone (development: browser and server share it).
-     */
-    public String getTimeZone() {
-        return timeZone == null || timeZone.isBlank() ? java.time.ZoneId.systemDefault().getId() : timeZone;
-    }
+    /** Temporary password for imported accounts and admin resets when no mail server is configured. */
     private String defaultPassword = "12345678";
+    private String mailFrom = "no-reply@vju-learning.local";
     private Cors cors = new Cors();
     private Security security = new Security();
-    private Crypto crypto = new Crypto();
     private Storage storage = new Storage();
     private Ai ai = new Ai();
     private Seed seed = new Seed();
-    private Reminder reminder = new Reminder();
     private Mcp mcp = new Mcp();
+    private Video video = new Video();
 
-    @Data
-    public static class Mcp {
-        /** The public HTTPS origin of the MCP service, shown to lecturers as the address to add in their AI app. */
-        private String publicUrl = "";
-        /** Shared secret of the MCP service, which calls /internal/agent/** to keep its connections here. */
-        private String internalKey = "";
-        /** A connection that is not refreshed for this many days expires; every refresh starts the count again. */
-        private long grantIdleDays = 90;
+    public java.time.ZoneId zone() {
+        return timeZone == null || timeZone.isBlank() ? java.time.ZoneId.systemDefault() : java.time.ZoneId.of(timeZone);
     }
 
     @Data
@@ -49,50 +36,45 @@ public class LmsProperties {
     }
 
     @Data
-    public static class Crypto {
-        private String passphrase;
-        private String salt;
-        private int iterations = 310000;
-    }
-
-    @Data
     public static class Storage {
         private String root = "./private_media";
-        private long pdfMaxMb = 50;
-        private long videoMaxMb = 500;
+        private long maxMb = 50;
+    }
+
+    /** The MCP service (MCP/) that lets a lecturer's AI application work on their courses. */
+    @Data
+    public static class Mcp {
+        /** Public HTTPS origin of the MCP service, shown to lecturers as the address to add in their AI app. */
+        private String publicUrl = "";
+        /** Shared secret (32+ characters) the MCP service sends to /internal/agent/**; blank disables those paths. */
+        private String internalKey = "";
+        /** A connection that is not refreshed for this many days expires; every refresh starts the count again. */
+        private long grantIdleDays = 90;
+    }
+
+    /** Videos of the lesson references (mục 2.10, 3.11). */
+    @Data
+    public static class Video {
+        /** Largest uploaded video (MP4, MOV, WebM). */
+        private long maxMb = 500;
+        /** Ask YouTube and Vimeo (oEmbed) for the title, thumbnail and duration of a pasted link. */
+        private boolean lookupEnabled = true;
+        /** Check uploaded videos on a background thread; false checks them right after the upload (tests). */
+        private boolean asyncProcessing = true;
+        /** How long a signed address for playing an uploaded video stays valid. */
+        private long streamTokenMinutes = 360;
     }
 
     @Data
     public static class Seed {
         private boolean enabled;
-        /** On an empty database: false loads only the accounts, without demo courses, lessons or results. */
-        private boolean demo = true;
-        /** At startup: delete all learning data and uploaded files but keep every account as it is. */
-        private boolean clearKeepAccounts;
-    }
-
-    @Data
-    public static class Reminder {
-        private String cron = "0 0 * * * *";
-        private String smtpHost = "";
-        private String mailFrom = "no-reply@vju-learning.local";
     }
 
     @Data
     public static class Ai {
-        private int dailyLimitStudent = 40;
-        private int dailyLimitTeacher = 200;
-        private int maxChunks = 160;
-        private String openrouterApiKey = "";
-        private String openrouterBaseUrl = "https://openrouter.ai/api/v1";
-        private String vilaoApiKey = "";
-        private String vilaoBaseUrl = "https://api.vilao.ai/v1";
-        private String chatProvider = "openrouter";
-        private String chatModel = "google/gemini-2.5-flash";
-        private String fastProvider = "vilao";
-        private String fastModel = "gemini-3.8-flash";
-        private String embedProvider = "vilao";
-        private String embedModel = "text-embedding-3-small";
-        private int embedDim = 1536;
+        /** Blank: "Tạo bằng AI" and essay draft grading fall back to the built-in rule-based generator. */
+        private String apiKey = "";
+        private String baseUrl = "https://openrouter.ai/api/v1";
+        private String model = "google/gemini-2.5-flash";
     }
 }

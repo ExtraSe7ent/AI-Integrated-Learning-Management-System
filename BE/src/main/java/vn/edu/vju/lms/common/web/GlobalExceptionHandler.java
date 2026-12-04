@@ -5,22 +5,20 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.InvalidDataAccessApiUsageException;
-import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import vn.edu.vju.lms.common.exception.AuthenticationFailedException;
 import vn.edu.vju.lms.common.exception.BusinessRuleException;
 import vn.edu.vju.lms.common.exception.ForbiddenOperationException;
 import vn.edu.vju.lms.common.exception.ResourceNotFoundException;
@@ -30,9 +28,10 @@ public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    @ExceptionHandler(BadCredentialsException.class)
-    public ResponseEntity<ApiError> badCredentials(BadCredentialsException e) {
-        return error(HttpStatus.UNAUTHORIZED, e.getMessage());
+    @ExceptionHandler(AuthenticationFailedException.class)
+    public ResponseEntity<ApiError> authentication(AuthenticationFailedException e) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(new ApiError(HttpStatus.UNAUTHORIZED.value(), e.getMessage(), e.getCode()));
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)
@@ -46,7 +45,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MissingServletRequestParameterException.class,
-        MissingServletRequestPartException.class, InvalidDataAccessApiUsageException.class, PropertyReferenceException.class})
+        MissingServletRequestPartException.class, MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ApiError> malformedRequest(Exception e) {
         log.debug("Malformed request: {}", e.getMessage());
         return error(HttpStatus.BAD_REQUEST, "Dữ liệu gửi lên không hợp lệ.");
@@ -60,14 +59,9 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.BAD_REQUEST, message);
     }
 
-    @ExceptionHandler(HandlerMethodValidationException.class)
-    public ResponseEntity<ApiError> invalidParameters(HandlerMethodValidationException e) {
+    @ExceptionHandler({HandlerMethodValidationException.class, ConstraintViolationException.class})
+    public ResponseEntity<ApiError> invalidParameters(Exception e) {
         return error(HttpStatus.BAD_REQUEST, "Dữ liệu gửi lên không hợp lệ.");
-    }
-
-    @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ApiError> constraint(ConstraintViolationException e) {
-        return error(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 
     @ExceptionHandler({ForbiddenOperationException.class, AccessDeniedException.class, AuthorizationDeniedException.class})
@@ -84,13 +78,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiError> tooLarge(MaxUploadSizeExceededException e) {
-        return error(HttpStatus.PAYLOAD_TOO_LARGE, "Tệp vượt quá dung lượng cho phép.");
-    }
-
-    /** The browser left mid-response; there is nobody to answer and nothing is wrong on our side. */
-    @ExceptionHandler(AsyncRequestNotUsableException.class)
-    public void clientGone(AsyncRequestNotUsableException e) {
-        log.debug("Client disconnected: {}", e.getMessage());
+        return error(HttpStatus.PAYLOAD_TOO_LARGE, "Tệp vượt quá dung lượng cho phép (tối đa 50 MB).");
     }
 
     @ExceptionHandler(Exception.class)

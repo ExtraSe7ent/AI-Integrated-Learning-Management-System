@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -14,12 +15,25 @@ import lombok.Setter;
 public class Course {
 
     @Id
-    @Column(length = 100)
+    @Column(length = 64)
     private String id;
 
     private String code;
 
-    private String title;
+    private String name;
 
-    private String faculty;
+    private Integer credits;
+
+    private String semester;
+
+    @Column(length = 50)
+    private String lecturerId;
+
+    @Column(length = 50)
+    private String leaderId;
+
+    @Column(length = 20)
+    private String status;
+
+    private Instant createdAt;
 }

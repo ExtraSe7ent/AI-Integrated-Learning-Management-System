@@ -7,11 +7,11 @@ import vn.edu.vju.lms.entity.AgentGrant;
 
 public interface IAgentGrantDao extends IGenericDao<String, AgentGrant> {
 
-    /** Row-locked so two refreshes with one token cannot both rotate it unseen. Matches the current or previous hash. */
-    Optional<AgentGrant> findByRefreshHashForUpdate(String refreshHash);
-
     /** Oldest first. */
     List<AgentGrant> findByUser(String userId);
 
-    int deleteExpired(long epochSeconds);
+    /** The grant whose current or previous refresh hash matches, row-locked so two refreshes cannot both win. */
+    Optional<AgentGrant> findByRefreshHashForUpdate(String refreshHash);
+
+    int deleteExpired(long now);
 }

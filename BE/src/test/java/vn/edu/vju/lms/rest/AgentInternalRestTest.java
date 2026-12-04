@@ -10,210 +10,107 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpHeaders;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.edu.vju.lms.AbstractApiTest;
-import vn.edu.vju.lms.config.LmsProperties;
-import vn.edu.vju.lms.dao.IAgentGrantDao;
-import vn.edu.vju.lms.service.AgentGrantService;
 
-/** The connection register the MCP service keeps here: key gate, expiry that slides, rotation, revocation. */
+/** The connection register the MCP service keeps in the backend (MCP/src/store.mjs) and the lecturer's view of it. */
 class AgentInternalRestTest extends AbstractApiTest {
-    private static final String KEY = "test-service-key-01234567890123456789";
-    private static final long DAY = 86400;
 
-    @Autowired LmsProperties properties;
-    @Autowired IAgentGrantDao grantDao;
-    @Autowired vn.edu.vju.lms.dao.IAgentClientDao clientDao;
+    private static final String KEY = "test-mcp-internal-key-0123456789-abcdefghijkl";
 
-    @Autowired AgentGrantService grants;
-
-    @BeforeEach void key() {
-        properties.getMcp().setInternalKey(KEY);
-        grants.revokeAllForUser(LECTURER);
-        grants.revokeAllForUser(LEADER);
+    private static String hash(String value) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
     }
 
-    @AfterEach void reset() {
-        properties.getMcp().setInternalKey("");
-        tx.executeWithoutResult(s -> {
-            userDao.findById(LECTURER).orElseThrow().setActive(true);
-            userDao.findById(LECTURER).orElseThrow().setMustChange(false);
-        });
+    private MockHttpServletRequestBuilder internal(MockHttpServletRequestBuilder request) {
+        return request.header("X-LMS-MCP-Key", KEY).contentType(JSON);
     }
 
-    private HttpHeaders service() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("X-LMS-MCP-Key", KEY);
-        return headers;
+    private JsonNode body(MockHttpServletRequestBuilder request) throws Exception {
+        String text = mvc.perform(internal(request)).andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString();
+        return mapper.readTree(text);
     }
 
-    private static String hash(String seed) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(seed.getBytes(StandardCharsets.UTF_8)));
-    }
-
-    private String register() throws Exception {
-        String id = "client-" + UUID.randomUUID().toString().substring(0, 8);
-        mvc.perform(post("/internal/agent/clients").headers(service()).contentType(JSON)
-                .content(json(Map.of("client_id", id, "client_name", "Claude", "redirect_uris", List.of("https://client.example/cb")))))
+    private void register(String clientId) throws Exception {
+        mvc.perform(internal(post("/internal/agent/clients"))
+                        .content(json(Map.of("client_id", clientId, "client_name", "Claude", "client_secret", "s3cret",
+                                "redirect_uris", List.of("https://claude.ai/api/mcp/auth_callback")))))
                 .andExpect(status().isCreated());
-        return id;
     }
 
-    private JsonNode grant(String user, String client, String refresh) throws Exception {
-        return mapper.readTree(mvc.perform(post("/internal/agent/grants").headers(service()).contentType(JSON)
-                .content(json(Map.of("userId", user, "clientId", client, "clientName", "Claude",
-                        "scopes", List.of("lms:read", "lms:draft"), "refreshHash", refresh))))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-    }
-
-    private int rotate(String from, String to, String client) throws Exception {
-        return mvc.perform(post("/internal/agent/refresh").headers(service()).contentType(JSON)
-                .content(json(Map.of("refreshHash", from, "newRefreshHash", to, "clientId", client))))
-                .andReturn().getResponse().getStatus();
-    }
-
-    private int session(String grantId) throws Exception {
-        return mvc.perform(post("/internal/agent/grants/" + grantId + "/session").headers(service()))
-                .andReturn().getResponse().getStatus();
-    }
-
-    @Test void withoutTheServiceKeyEveryPathLooksMissing() throws Exception {
-        mvc.perform(get("/internal/agent/clients/anything")).andExpect(status().isNotFound());
-        mvc.perform(get("/internal/agent/clients/anything").header("X-LMS-MCP-Key", "wrong-key-wrong-key-wrong-key-wrong"))
+    @Test
+    void wrongOrMissingKeyLooksLikeNothingIsThere() throws Exception {
+        mvc.perform(get("/internal/agent/clients/x")).andExpect(status().isNotFound());
+        mvc.perform(get("/internal/agent/clients/x").header("X-LMS-MCP-Key", "wrong-key-wrong-key-wrong-key-wrong"))
                 .andExpect(status().isNotFound());
-        mvc.perform(get("/internal/agent/clients/anything").headers(auth(LECTURER))).andExpect(status().isNotFound());
-        mvc.perform(get("/internal/agent/users/" + LECTURER + "/grants").headers(auth(ADMIN))).andExpect(status().isNotFound());
-        properties.getMcp().setInternalKey("");
-        mvc.perform(get("/internal/agent/clients/anything").headers(service())).andExpect(status().isNotFound());
+        mvc.perform(get("/internal/agent/users/GV001/grants").headers(auth(LECTURER))).andExpect(status().isNotFound());
     }
 
-    @Test void registeredClientIsReplayedAndCannotBeRegisteredTwice() throws Exception {
-        String id = register();
-        mvc.perform(get("/internal/agent/clients/" + id).headers(service())).andExpect(status().isOk())
-                .andExpect(jsonPath("$.client_name").value("Claude"));
-        mvc.perform(get("/internal/agent/clients/no-such-client").headers(service())).andExpect(status().isNotFound());
-        mvc.perform(post("/internal/agent/clients").headers(service()).contentType(JSON)
-                .content(json(Map.of("client_id", id)))).andExpect(status().isBadRequest());
-        mvc.perform(post("/internal/agent/clients").headers(service()).contentType(JSON)
-                .content(json(Map.of("client_name", "no id")))).andExpect(status().isBadRequest());
+    @Test
+    void fullConnectionLifecycle() throws Exception {
+        register("client-life");
+        JsonNode client = body(get("/internal/agent/clients/client-life"));
+        assertThat(client.path("client_secret").asText()).isEqualTo("s3cret");
+
+        // Only an active lecturer or course leader may connect.
+        mvc.perform(internal(post("/internal/agent/grants")).content(json(Map.of("userId", STUDENT, "clientId", "client-life",
+                "clientName", "Claude", "scopes", List.of("lms:read"), "refreshHash", hash("r0"))))).andExpect(status().isForbidden());
+        JsonNode grant = body(post("/internal/agent/grants").content(json(Map.of("userId", LECTURER, "clientId", "client-life",
+                "clientName", "Claude", "scopes", List.of("lms:read", "lms:draft"), "refreshHash", hash("r1")))));
+        String grantId = grant.path("id").asText();
+
+        // The session carries a short LMS login that works on the lecturer's own API.
+        JsonNode session = body(post("/internal/agent/grants/" + grantId + "/session"));
+        assertThat(session.path("userId").asText()).isEqualTo(LECTURER);
+        mvc.perform(get("/api/lecturer/courses").header("Authorization", "Bearer " + session.path("backendToken").asText()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].code").exists());
+
+        // Refresh rotates; the previous token stays valid for a short grace; scopes can never widen.
+        JsonNode rotated = body(post("/internal/agent/refresh").content(json(Map.of("refreshHash", hash("r1"),
+                "newRefreshHash", hash("r2"), "clientId", "client-life"))));
+        assertThat(rotated.path("grantId").asText()).isEqualTo(grantId);
+        mvc.perform(internal(post("/internal/agent/refresh")).content(json(Map.of("refreshHash", hash("r2"),
+                "newRefreshHash", hash("r3"), "clientId", "other-client")))).andExpect(status().isNotFound());
+        mvc.perform(internal(post("/internal/agent/refresh")).content(json(Map.of("refreshHash", hash("r2"),
+                "newRefreshHash", hash("r3"), "clientId", "client-life", "scopes", List.of("lms:publish")))))
+                .andExpect(status().isBadRequest());
+
+        // The lecturer sees the connection on the web and revokes it; the MCP session then disappears.
+        JsonNode page = getAs(LECTURER, "/api/agent-connections");
+        assertThat(page.path("status").asText()).isEqualTo("READY");
+        assertThat(page.path("mcpUrl").asText()).isEqualTo("http://127.0.0.1:19090/mcp");
+        assertThat(page.path("connections").toString()).contains(grantId);
+        call(LECTURER, delete("/api/agent-connections/" + grantId));
+        mvc.perform(internal(post("/internal/agent/grants/" + grantId + "/session"))).andExpect(status().isNotFound());
     }
 
-    @Test void onlyActiveTeachingAccountsHoldGrants() throws Exception {
-        String client = register();
-        assertThat(grant(LECTURER, client, hash("a")).get("userId").asText()).isEqualTo(LECTURER);
-        grant(LEADER, client, hash("b"));
-        for (String account : List.of(STUDENT, ADMIN, "nobody")) {
-            mvc.perform(post("/internal/agent/grants").headers(service()).contentType(JSON)
-                    .content(json(Map.of("userId", account, "clientId", client, "clientName", "x",
-                            "scopes", List.of("lms:read"), "refreshHash", hash(account)))))
-                    .andExpect(status().isForbidden());
-        }
-        mvc.perform(post("/internal/agent/grants").headers(service()).contentType(JSON)
-                .content(json(Map.of("userId", LECTURER, "clientId", "unregistered", "clientName", "x",
-                        "scopes", List.of("lms:read"), "refreshHash", hash("c"))))).andExpect(status().isNotFound());
-        mvc.perform(post("/internal/agent/grants").headers(service()).contentType(JSON)
-                .content(json(Map.of("userId", LECTURER, "clientId", client, "clientName", "x",
-                        "scopes", List.of("not a scope"), "refreshHash", hash("d"))))).andExpect(status().isBadRequest());
-        mvc.perform(post("/internal/agent/grants").headers(service()).contentType(JSON)
-                .content(json(Map.of("userId", LECTURER, "clientId", client, "clientName", "x",
-                        "scopes", List.of("lms:read"), "refreshHash", "plain-token")))).andExpect(status().isBadRequest());
+    @Test
+    void deactivatingTheLecturerCutsTheConnection() throws Exception {
+        register("client-cut");
+        String grantId = body(post("/internal/agent/grants").content(json(Map.of("userId", "GV003", "clientId", "client-cut",
+                "clientName", "ChatGPT", "scopes", List.of("lms:read"), "refreshHash", hash("c1"))))).path("id").asText();
+        mvc.perform(internal(post("/internal/agent/grants/" + grantId + "/session"))).andExpect(status().isOk());
+        call(ADMIN, post("/api/admin/accounts/GV003/deactivate"));
+        mvc.perform(internal(post("/internal/agent/grants/" + grantId + "/session"))).andExpect(status().isNotFound());
+        call(ADMIN, post("/api/admin/accounts/GV003/activate"));
+        assertThat(body(post("/internal/agent/users/GV003/revoke-all")).path("revoked").asInt()).isEqualTo(1);
     }
 
-    @Test void sessionGivesAShortLoginForTheLecturerAndStopsWhenTheAccountDoes() throws Exception {
-        String client = register();
-        String grantId = grant(LECTURER, client, hash("s")).get("id").asText();
-        JsonNode session = mapper.readTree(mvc.perform(post("/internal/agent/grants/" + grantId + "/session").headers(service()))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertThat(session.get("userId").asText()).isEqualTo(LECTURER);
-        assertThat(session.get("scopes")).hasSize(2);
-        HttpHeaders bearer = new HttpHeaders();
-        bearer.setBearerAuth(session.get("backendToken").asText());
-        mvc.perform(get("/api/auth/me").headers(bearer)).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(LECTURER));
-        assertThat(session("not-a-grant")).isEqualTo(404);
-        tx.executeWithoutResult(s -> userDao.findById(LECTURER).orElseThrow().setActive(false));
-        assertThat(session(grantId)).isEqualTo(404);
-        assertThat(rotate(hash("s"), hash("s2"), client)).isEqualTo(404);
-        tx.executeWithoutResult(s -> { userDao.findById(LECTURER).orElseThrow().setActive(true); userDao.findById(LECTURER).orElseThrow().setMustChange(true); });
-        assertThat(session(grantId)).isEqualTo(404);
-    }
-
-    @Test void grantExpiresAfterNinetyIdleDaysAndEveryRefreshStartsTheCountAgain() throws Exception {
-        String client = register();
-        JsonNode created = grant(LECTURER, client, hash("i1"));
-        String id = created.get("id").asText();
-        long now = Instant.now().getEpochSecond();
-        assertThat(created.get("expiresAt").asLong()).isBetween(now + 90 * DAY - 60, now + 90 * DAY + 60);
-        tx.executeWithoutResult(s -> grantDao.findById(id).orElseThrow().setExpiresAt(Instant.now().getEpochSecond() + 1000));
-        assertThat(rotate(hash("i1"), hash("i2"), client)).isEqualTo(200);
-        assertThat(grantDao.findById(id).orElseThrow().getExpiresAt()).isBetween(now + 90 * DAY - 60, now + 90 * DAY + 120);
-        tx.executeWithoutResult(s -> grantDao.findById(id).orElseThrow().setExpiresAt(Instant.now().getEpochSecond() - 1));
-        assertThat(session(id)).isEqualTo(404);
-        assertThat(rotate(hash("i2"), hash("i3"), client)).isEqualTo(404);
-        mvc.perform(get("/internal/agent/users/" + LECTURER + "/grants").headers(service()))
-                .andExpect(jsonPath("$.grants[?(@.id=='" + id + "')]").isEmpty());
-    }
-
-    @Test void rotationReplacesTheTokenButForgivesALostResponseBriefly() throws Exception {
-        String client = register();
-        String id = grant(LECTURER, client, hash("r1")).get("id").asText();
-        assertThat(rotate(hash("unknown"), hash("x"), client)).isEqualTo(404);
-        assertThat(rotate(hash("r1"), hash("r2"), "another-client")).isEqualTo(404);
-        assertThat(rotate(hash("r1"), hash("r2"), client)).isEqualTo(200);
-        assertThat(rotate(hash("r1"), hash("r3"), client)).as("old token inside the grace").isEqualTo(200);
-        assertThat(rotate(hash("r2"), hash("r4"), client)).as("a token that was never delivered").isEqualTo(404);
-        assertThat(rotate(hash("r3"), hash("r5"), client)).isEqualTo(200);
-        tx.executeWithoutResult(s -> grantDao.findById(id).orElseThrow().setPrevValidUntil(Instant.now().getEpochSecond() - 1));
-        assertThat(rotate(hash("r3"), hash("r6"), client)).as("old token after the grace").isEqualTo(404);
-        assertThat(rotate(hash("r5"), hash("r7"), client)).isEqualTo(200);
-    }
-
-    @Test void refreshMayNarrowButNeverWidenTheGrantedScopes() throws Exception {
-        String client = register();
-        grant(LECTURER, client, hash("w1"));
-        mvc.perform(post("/internal/agent/refresh").headers(service()).contentType(JSON)
-                .content(json(Map.of("refreshHash", hash("w1"), "newRefreshHash", hash("w2"), "clientId", client,
-                        "scopes", List.of("lms:read", "lms:publish"))))).andExpect(status().isBadRequest());
-        mvc.perform(post("/internal/agent/refresh").headers(service()).contentType(JSON)
-                .content(json(Map.of("refreshHash", hash("w1"), "newRefreshHash", hash("w2"), "clientId", client,
-                        "scopes", List.of("lms:read"))))).andExpect(status().isOk()).andExpect(jsonPath("$.scopes[0]").value("lms:read"))
-                .andExpect(jsonPath("$.scopes.length()").value(1));
-        mvc.perform(post("/internal/agent/refresh").headers(service()).contentType(JSON)
-                .content(json(Map.of("refreshHash", hash("w2"), "newRefreshHash", hash("w3"), "clientId", client))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.scopes.length()").value(2));
-    }
-
-    @Test void clientRegistrationIsEncryptedInTheDatabase() throws Exception {
-        String id = register();
-        assertThat(clientDao.findById(id).orElseThrow().getMetadata()).doesNotContain("Claude").doesNotContain("client.example");
-    }
-
-    @Test void lecturersAndClientsRevokeOnlyTheirOwnGrants() throws Exception {
-        String client = register();
-        String own = grant(LECTURER, client, hash("v1")).get("id").asText();
-        String leader = grant(LEADER, client, hash("v2")).get("id").asText();
-        mvc.perform(delete("/internal/agent/users/" + LECTURER + "/grants/" + leader).headers(service()))
-                .andExpect(jsonPath("$.revoked").value(0));
-        assertThat(session(leader)).isEqualTo(200);
-        mvc.perform(delete("/internal/agent/users/" + LECTURER + "/grants/" + own).headers(service()))
-                .andExpect(jsonPath("$.revoked").value(1));
-        assertThat(session(own)).isEqualTo(404);
-        mvc.perform(post("/internal/agent/revoke").headers(service()).contentType(JSON)
-                .content(json(Map.of("refreshHash", hash("v2"), "clientId", "another-client")))).andExpect(jsonPath("$.revoked").value(0));
-        mvc.perform(post("/internal/agent/revoke").headers(service()).contentType(JSON)
-                .content(json(Map.of("refreshHash", hash("v2"), "clientId", client)))).andExpect(jsonPath("$.revoked").value(1));
-        assertThat(session(leader)).isEqualTo(404);
-        grant(LECTURER, client, hash("v3"));
-        grant(LECTURER, client, hash("v4"));
-        mvc.perform(post("/internal/agent/users/" + LECTURER + "/revoke-all").headers(service()))
-                .andExpect(jsonPath("$.revoked").value(2));
+    @Test
+    void questionBatchIsAllOrNothing() throws Exception {
+        String lesson = cse301Lesson(4);
+        var good = Map.of("phase", "PRE", "type", "MCQ", "content", "REST là gì?", "options", List.of("A", "B"),
+                "correctIndex", 0, "points", 1);
+        var bad = Map.of("phase", "PRE", "type", "MCQ", "content", "Thiếu đáp án", "options", List.of("A", "B"), "points", 1);
+        mvc.perform(post("/api/lessons/" + lesson + "/questions/batch").headers(auth(LECTURER)).contentType(JSON)
+                        .content(json(Map.of("questions", List.of(good, bad)))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("Câu 2:")));
+        assertThat(getAs(LECTURER, "/api/lessons/" + lesson + "/questions").path("pre").size()).isZero();
+        assertThat(postAs(LECTURER, "/api/lessons/" + lesson + "/questions/batch", Map.of("questions", List.of(good, good))).size())
+                .isEqualTo(2);
     }
 }

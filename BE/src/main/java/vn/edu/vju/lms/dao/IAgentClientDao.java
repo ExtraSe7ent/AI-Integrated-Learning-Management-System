@@ -5,6 +5,6 @@ import vn.edu.vju.lms.entity.AgentClient;
 
 public interface IAgentClientDao extends IGenericDao<String, AgentClient> {
 
-    /** Registrations nobody completed a connection with. */
-    int deleteUnusedCreatedBefore(long epochSeconds);
+    /** Registrations older than cutoff that no grant uses (abandoned sign-ins). */
+    int deleteUnusedCreatedBefore(long cutoff);
 }

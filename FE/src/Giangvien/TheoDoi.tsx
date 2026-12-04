@@ -1,369 +1,228 @@
-import { ClassInsights, LearningInsights } from "../AI/Insights";
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { Download, Bell, CheckCircle2 } from "lucide-react";
-import { useDemo } from "../data/DemoProvider";
-import {
-  PageHeader,
-  Panel,
-  Button,
-  Badge,
-  SearchField,
-  Progress,
-  MetricStrip,
-  Field,
-  Empty,
-} from "../shared/UI";
-import { CourseContext } from "../shared/CourseComponents";
-import { exportWorkbook } from "../shared/Grades";
+import { useSearchParams } from "react-router-dom";
+import { BellRing, BookOpenCheck, Download, Radio, Search, TriangleAlert, Users } from "lucide-react";
+import { lecturerApi } from "../api/endpoints";
+import type { GradebookView, Metric, TrackingView } from "../api/types";
+import { ResultsBody } from "../Sinhvien/KetQua";
+import { download } from "../shared/excel";
+import { Drawer, Empty, Loading, Progress, Tabs, useAction, useLoad } from "../shared/UI";
+import { lastAccess, num } from "../shared/format";
+
+type Tab = "overview" | "grades";
+
+/** Theo dõi học tập và bảng điểm (mục 3.8, Hình 42 – 43). */
 export function TheoDoi() {
-  const { data, setData, notify } = useDemo();
-  const [query, setQuery] = useState(""),
-    [filter, setFilter] = useState("all"),
-    [classId, setClassId] = useState("");
-  const classes = data.analytics.classes;
-  const current = classes.find((c) => c.id === classId) ?? classes[0];
-  const normalized = (current?.students ?? []).map((s) => ({
-    ...s,
-    code: s.id,
-    grade: s.average,
-  }));
-  const rows = normalized.filter(
-    (s) =>
-      (s.name + s.code).toLowerCase().includes(query.toLowerCase()) &&
-      (filter !== "risk" || s.progress < 50 || s.grade < 5),
-  );
+  const [params, setParams] = useSearchParams();
+  const courses = useLoad(() => lecturerApi.courses({ status: "ALL" }), []);
+  const courseId = params.get("khoa") ?? (courses.data?.find((c) => c.status === "ONGOING") ?? courses.data?.[0])?.id;
+  const [tab, setTab] = useState<Tab>("overview");
+  if (!courses.data) return <Loading error={courses.error} />;
+  if (!courseId) return <Empty title="Bạn chưa được phân công khóa học nào" />;
   return (
     <>
-      <PageHeader
-        title="Theo dõi học tập"
-        description="Nhìn rõ tiến độ, nhận biết sinh viên cần hỗ trợ và hành động kịp thời."
-        action={
-          <Button
-            variant="secondary"
-            onClick={async () => {
-              try {
-                await exportWorkbook(
-                  "Tien-do",
-                  ["Mã SV", "Họ và tên", "Tiến độ (%)", "Điểm bài tập"],
-                  rows.map((s) => [s.code, s.name, s.progress, s.grade]),
-                );
-              } catch {
-                notify("Không thể xuất báo cáo. Hãy thử lại.");
-              }
-            }}
-          >
-            <Download size={17} />
-            Xuất báo cáo
-          </Button>
-        }
-      />
-      <CourseContext />
-      <Field label="Lớp học">
-        <select
-          aria-label="Lớp theo dõi"
-          value={current?.id ?? ""}
-          onChange={(e) => setClassId(e.target.value)}
-        >
-          {classes.map((c) => (
+      <div className="page-head">
+        <h1>Theo dõi & bảng điểm</h1>
+        <select className="select" style={{ width: 320 }} value={courseId} onChange={(e) => setParams({ khoa: e.target.value })} aria-label="Khóa học">
+          {courses.data.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name}
+              {c.code} · {c.name}
             </option>
           ))}
         </select>
-      </Field>
-      <MetricStrip
-        items={[
-          {
-            label: "Sinh viên của lớp",
-            value: String(normalized.length),
-            note: current?.name ?? "Chưa có lớp",
-          },
-          {
-            label: "Tiến độ trung bình",
-            value:
-              (normalized.length
-                ? Math.round(
-                    normalized.reduce((n, s) => n + s.progress, 0) /
-                      normalized.length,
-                  )
-                : 0) + "%",
-            note: "Các phiên đã công bố",
-          },
-          {
-            label: "Cần hỗ trợ",
-            value: String(
-              normalized.filter((s) => s.progress < 50 || s.grade < 5).length,
-            ),
-            note: "Tiến độ dưới 50% hoặc điểm dưới 5",
-          },
+      </div>
+      <Tabs<Tab>
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { key: "overview", label: "Tổng quan" },
+          { key: "grades", label: "Bảng điểm" },
         ]}
       />
-      <LearningInsights />
-      {current && <ClassInsights courseId={current.courseId} />}
-      <Panel>
-        <div className="toolbar">
-          <div className="tabs">
-            <button
-              className={filter === "all" ? "selected" : ""}
-              onClick={() => setFilter("all")}
-            >
-              Tất cả sinh viên
-            </button>
-            <button
-              className={filter === "risk" ? "selected" : ""}
-              onClick={() => setFilter("risk")}
-            >
-              Cần hỗ trợ
-            </button>
-          </div>
-          <SearchField
-            value={query}
-            onChange={setQuery}
-            placeholder="Tìm sinh viên…"
-          />
+      {tab === "overview" && <Overview courseId={courseId} />}
+      {tab === "grades" && <Gradebook courseId={courseId} />}
+    </>
+  );
+}
+
+function MetricCard({ icon, title, metric }: { icon: React.ReactNode; title: string; metric: Metric }) {
+  return (
+    <div className="card stat">
+      <span className="label row">
+        {icon} {title}
+      </span>
+      <span className="value">{metric.percent}%</span>
+      <Progress value={metric.percent} />
+      <span className="small muted">
+        {metric.done} / {metric.total} {metric.label}
+      </span>
+    </div>
+  );
+}
+
+function Overview({ courseId }: { courseId: string }) {
+  const { data, error } = useLoad<TrackingView>(() => lecturerApi.tracking(courseId), [courseId]);
+  const { run, busy } = useAction();
+  if (!data) return <Loading error={error} />;
+  const remind = (ids: string[]) => run(() => lecturerApi.remind(courseId, ids).then((r) => r), `Đã gửi nhắc học tới ${ids.length} sinh viên`);
+  return (
+    <>
+      <div className="grid-4">
+        <MetricCard icon={<BookOpenCheck size={15} />} title="Chuẩn bị trước giờ học" metric={data.preparation} />
+        <MetricCard icon={<Radio size={15} />} title="Phiên trên lớp" metric={data.live} />
+        <MetricCard icon={<Users size={15} />} title="Bài tập sau giờ học" metric={data.postClass} />
+        <div className="card stat" style={{ background: data.attention.length ? "var(--red-soft)" : undefined }}>
+          <span className="label row">
+            <TriangleAlert size={15} /> Cần chú ý
+          </span>
+          <span className="value">{data.attention.length}</span>
+          <span className="small muted">sinh viên</span>
         </div>
-        <div className="table-wrap">
-          <table>
+      </div>
+      <div className="section-title row between">
+        <h2>Sinh viên cần chú ý</h2>
+        {data.attention.length > 0 && (
+          <button className="btn" disabled={busy} onClick={() => remind(data.attention.map((a) => a.studentId))}>
+            <BellRing size={15} /> Nhắc {data.attention.length} sinh viên
+          </button>
+        )}
+      </div>
+      <div className="card flat">
+        {data.attention.length === 0 ? (
+          <Empty title="Không có sinh viên nào cần chú ý" />
+        ) : (
+          <table className="table">
             <thead>
               <tr>
                 <th>Sinh viên</th>
-                <th>Tiến độ tự học</th>
-                <th>Điểm bài tập</th>
-                <th>Tương tác</th>
-                <th>Hoạt động</th>
-                <th>Thao tác</th>
+                <th>Lý do</th>
+                <th style={{ width: 200 }}>Tiến độ học</th>
+                <th />
               </tr>
             </thead>
             <tbody>
-              {rows.map((s) => (
-                <tr key={s.id}>
+              {data.attention.map((a) => (
+                <tr key={a.studentId}>
                   <td>
-                    <div className="table-title">
-                      <span className="avatar small">
-                        {s.name.split(" ").slice(-1)[0].slice(0, 1)}
-                      </span>
-                      <div>
-                        <strong>{s.name}</strong>
-                        <p>
-                          {s.code} · {s.email}
-                        </p>
+                    <div className="strong">{a.name}</div>
+                    <div className="small muted">{a.studentId}</div>
+                  </td>
+                  <td>{a.reason}</td>
+                  <td>
+                    <div className="row">
+                      <div className="grow">
+                        <Progress value={a.progress} />
                       </div>
+                      <span className="small">{a.progress}%</span>
                     </div>
                   </td>
                   <td>
-                    <Progress value={s.progress} label />
-                  </td>
-                  <td>
-                    {s.grade}
-                    /10
-                    <small className="muted admin-line">
-                      {s.correctRate !== undefined ? `${s.correctRate}% đúng` : "Chưa nộp bài"}
-                      {s.lastSubmitted ? ` · nộp ${s.lastSubmitted}` : ""}
-                    </small>
-                  </td>
-                  <td>
-                    <small>
-                      {s.chats} câu hỏi AI · {s.feedback ?? 0} phản hồi
-                    </small>
-                  </td>
-                  <td>
-                    <Badge
-                      tone={s.progress < 50 || s.grade < 5 ? "amber" : "green"}
-                    >
-                      {s.progress < 50 || s.grade < 5
-                        ? "Cần nhắc học"
-                        : "Đang học tốt"}
-                    </Badge>
-                  </td>
-                  <td>
-                    <Button
-                      variant="secondary small"
-                      onClick={() => {
-                        setData((d) => ({
-                          ...d,
-                          notices: [
-                            ...d.notices,
-                            "Giảng viên nhắc: hãy hoàn thành phiên tự học đúng hạn.",
-                          ],
-                          readNotices: false,
-                        }));
-                        notify(`Đã tạo thông báo nhắc học cho ${s.name}.`);
-                      }}
-                    >
-                      <Bell size={14} />
+                    <button className="btn sm" disabled={busy} onClick={() => remind([a.studentId])}>
                       Nhắc học
-                    </Button>
+                    </button>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {!rows.length && (
-            <Empty
-              title="Không tìm thấy sinh viên"
-              description="Đổi từ khóa hoặc bộ lọc."
-            />
-          )}
-        </div>
-      </Panel>
-      <div className="two-columns">
-        <Panel title="Câu hỏi theo trang">
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Trang</th>
-                  <th>Câu hỏi</th>
-                  <th>Kiến thức mờ</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.analytics.pages.map((p) => (
-                  <tr key={p.page}>
-                    <td>Trang {p.page}</td>
-                    <td>{data.questions.filter((q) => q.page === p.page).length}</td>
-                    <td>{p.gaps} chưa giải đáp</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
-        <Panel title="Tương tác cần theo dõi">
-          <dl className="detail-list">
-            <div>
-              <dt>Lượt hỏi AI của lớp</dt>
-              <dd>{normalized.reduce((n, s) => n + s.chats, 0)}</dd>
-            </div>
-            <div>
-              <dt>Phản hồi chưa giải quyết</dt>
-              <dd>{data.feedback.filter((f) => !f.resolved).length}</dd>
-            </div>
-            <div>
-              <dt>Kiến thức mờ</dt>
-              <dd>{data.gaps.filter((g) => !g.response).length}</dd>
-            </div>
-          </dl>
-          <Link className="text-link" to="/giang-vien/phan-hoi">
-            Mở phản hồi & giải đáp
-          </Link>
-        </Panel>
+        )}
       </div>
     </>
   );
 }
-export function PhucKhao() {
-  const { data, setData, notify } = useDemo();
+
+function Gradebook({ courseId }: { courseId: string }) {
+  const { data, error } = useLoad<GradebookView>(() => lecturerApi.gradebook(courseId), [courseId]);
+  const [q, setQ] = useState("");
+  const [detailed, setDetailed] = useState(false);
+  const [student, setStudent] = useState<string>();
+  if (!data) return <Loading error={error} />;
+  const rows = data.rows.filter((r) => !q || `${r.studentId} ${r.name}`.toLowerCase().includes(q.toLowerCase()));
+  const exportExcel = () =>
+    download(
+      `bang-diem-${data.courseCode}.xlsx`,
+      "Bảng điểm",
+      ["MSSV", "Họ và tên", "Email", "Điểm tự học", "TB bài tập", "Đúng trên lớp (%)", ...data.columns.map((c) => c.title)],
+      data.rows.map((r) => [
+        r.studentId,
+        r.name,
+        r.email,
+        r.selfStudy,
+        r.averageScore,
+        r.liveCorrectRate,
+        ...r.scores.map((s) => (s === null || s === undefined ? "Chưa nộp" : s)),
+      ]),
+    );
   return (
     <>
-      <PageHeader
-        title="Yêu cầu phúc khảo"
-        description="Xem xét bài làm, giải thích quyết định và cập nhật kết quả."
-      />
-      {!data.appeals.length ? (
-        <Empty
-          title="Chưa có yêu cầu phúc khảo"
-          description="Yêu cầu từ màn kết quả bài tập của sinh viên sẽ hiển thị tại đây."
-          action={
-            <Link className="button secondary" to="/giang-vien/cham-bai">
-              Xem bài nộp
-            </Link>
-          }
-        />
-      ) : (
-        data.appeals.map((a) => (
-          <Panel key={a.id}>
-            <div className="panel-heading">
-              <div>
-                <h2>
-                  {data.admin.users.find((u) => u.id === a.ownerId)?.name ??
-                    "Sinh viên"}{" "}
-                  · {a.ownerId}
-                </h2>
-                <p>{a.question}</p>
-              </div>
-              <Badge tone={a.status === "pending" ? "amber" : "green"}>
-                {a.status === "pending"
-                  ? "Đang chờ xử lý"
-                  : a.status === "accepted"
-                    ? "Đã chấm lại"
-                    : "Giữ nguyên điểm"}
-              </Badge>
-            </div>
-            <div className="reply-block">
-              <strong>Lý do của sinh viên</strong>
-              <p>{a.reason}</p>
-              <p>Bài làm: {a.answer || "Chưa ghi nhận"}</p>
-              <p>
-                Điểm trước phúc khảo: {a.previousPoints ?? "—"}/
-                {a.maxPoints ?? 3}
-              </p>
-            </div>
-            {a.status === "pending" ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const f = new FormData(e.currentTarget);
-                  const accepted = f.get("decision") === "accepted";
-                  const score = Number(f.get("score"));
-                  const response = String(f.get("response"));
-                  setData((d) => ({
-                    ...d,
-                    appeals: d.appeals.map((x) =>
-                      x.id === a.id
-                        ? {
-                            ...x,
-                            status: accepted ? "accepted" : "rejected",
-                            response,
-                            grade: accepted ? score : undefined,
-                          }
-                        : x,
-                    ),
-                    notices: [
-                      ...d.notices,
-                      "Yêu cầu phúc khảo đã có kết quả. Xem lại điểm bài tập.",
-                    ],
-                    readNotices: false,
-                  }));
-                  notify("Đã lưu kết quả phúc khảo và cập nhật điểm.");
-                }}
-              >
-                <div className="form-grid">
-                  <Field label="Quyết định">
-                    <select name="decision" aria-label="Quyết định">
-                      <option value="rejected">Giữ nguyên điểm</option>
-                      <option value="accepted">Chấm lại</option>
-                    </select>
-                  </Field>
-                  <Field label="Điểm câu sau chấm lại">
-                    <input
-                      type="number"
-                      min={0}
-                      max={a.maxPoints ?? 3}
-                      step="0.1"
-                      required
-                      defaultValue={a.previousPoints ?? 0}
-                      name="score"
-                    />
-                  </Field>
-                </div>
-                <Field label="Lý do / phản hồi">
-                  <textarea required minLength={10} rows={3} name="response" />
-                </Field>
-                <Button>
-                  <CheckCircle2 size={16} />
-                  Lưu & thông báo kết quả
-                </Button>
-              </form>
-            ) : (
-              <p>
-                <strong>Phản hồi của giảng viên:</strong> {a.response}
-              </p>
-            )}
-          </Panel>
-        ))
-      )}
+      <div className="filters">
+        <div className="search">
+          <Search size={15} />
+          <input className="input" placeholder="Tìm tên hoặc MSSV" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <button className="btn" onClick={() => setDetailed((d) => !d)}>
+          {detailed ? "Ẩn điểm từng bài" : "Hiện điểm từng bài"}
+        </button>
+        <button className="btn primary" onClick={exportExcel}>
+          <Download size={15} /> Xuất Excel
+        </button>
+        <span className="muted" style={{ marginLeft: "auto" }}>
+          {data.rows.length} sinh viên
+        </span>
+      </div>
+      <div className="card flat table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Sinh viên</th>
+              <th>Điểm tự học</th>
+              <th>TB bài tập</th>
+              <th>Đúng trên lớp</th>
+              {detailed && data.columns.map((c) => <th key={c.lessonId}>{c.title}</th>)}
+              <th>Truy cập gần nhất</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.studentId} className="click" onClick={() => setStudent(r.studentId)}>
+                <td>
+                  <div className="strong">{r.name}</div>
+                  <div className="small muted">{r.studentId}</div>
+                </td>
+                <td>{num(r.selfStudy, 1)}</td>
+                <td>{r.averageScore === undefined ? "–" : num(r.averageScore, 1)}</td>
+                <td>{r.liveCorrectRate === undefined ? "–" : `${r.liveCorrectRate}%`}</td>
+                {detailed &&
+                  r.scores.map((s, i) => (
+                    <td key={i}>{s === null || s === undefined ? <span className="muted">Chưa nộp</span> : num(s, 1)}</td>
+                  ))}
+                <td>{lastAccess(r.lastAccess)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {student && <StudentDrawer courseId={courseId} studentId={student} onClose={() => setStudent(undefined)} />}
     </>
+  );
+}
+
+function StudentDrawer({ courseId, studentId, onClose }: { courseId: string; studentId: string; onClose: () => void }) {
+  const { data, error } = useLoad(() => lecturerApi.student(courseId, studentId), [courseId, studentId]);
+  return (
+    <Drawer title="Chi tiết sinh viên" onClose={onClose} wide>
+      {!data ? (
+        <Loading error={error} />
+      ) : (
+        <>
+          <div className="mb">
+            <h2>{data.student.name}</h2>
+            <div className="muted">
+              {data.student.id} · {data.student.email}
+            </div>
+          </div>
+          <ResultsBody data={data.results} />
+        </>
+      )}
+    </Drawer>
   );
 }

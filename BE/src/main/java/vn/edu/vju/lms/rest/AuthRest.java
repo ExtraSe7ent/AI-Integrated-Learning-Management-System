@@ -3,45 +3,32 @@ package vn.edu.vju.lms.rest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import java.util.Map;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import vn.edu.vju.lms.wrapper.AuthWrappers.AccountWrapper;
 import vn.edu.vju.lms.wrapper.AuthWrappers.ChangePasswordRequest;
 import vn.edu.vju.lms.wrapper.AuthWrappers.LoginRequest;
 import vn.edu.vju.lms.wrapper.AuthWrappers.LoginResponse;
-import vn.edu.vju.lms.wrapper.AuthWrappers.PreferencesRequest;
-import vn.edu.vju.lms.wrapper.AuthWrappers.ProfileRequest;
-import vn.edu.vju.lms.wrapper.UserAccountWrapper;
 
-@Tag(name = "Xác thực và hồ sơ")
-@RequestMapping("/api")
+@Tag(name = "Tài khoản", description = "Đăng nhập, đặt mật khẩu mới, hồ sơ (mục 1.1 – 1.3)")
+@RequestMapping("/api/auth")
 public interface AuthRest {
 
-    @Operation(summary = "Đăng nhập, trả về JWT")
-    @PostMapping("/auth/login")
+    @Operation(summary = "Đăng nhập bằng mã tài khoản và mật khẩu, trả về JWT")
+    @PostMapping("/login")
     ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request);
 
-    @Operation(summary = "Tài khoản đang đăng nhập")
-    @GetMapping("/auth/me")
-    ResponseEntity<UserAccountWrapper> me();
+    @Operation(summary = "Hồ sơ của tài khoản đang đăng nhập")
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping("/me")
+    ResponseEntity<AccountWrapper> me();
 
-    @Operation(summary = "Đổi mật khẩu")
-    @PostMapping("/auth/change-password")
-    ResponseEntity<UserAccountWrapper> changePassword(@Valid @RequestBody ChangePasswordRequest request);
-
-    @Operation(summary = "Cập nhật hồ sơ của chính mình")
-    @PutMapping("/me/profile")
-    ResponseEntity<UserAccountWrapper> updateProfile(@RequestBody ProfileRequest request);
-
-    @Operation(summary = "Lưu ghi chú và trạng thái đã đọc thông báo")
-    @PutMapping("/me/preferences")
-    ResponseEntity<Void> updatePreferences(@RequestBody PreferencesRequest request);
-
-    @Operation(summary = "Toàn bộ dữ liệu khởi tạo của giao diện, lọc theo vai trò")
-    @GetMapping("/bootstrap")
-    ResponseEntity<Map<String, Object>> bootstrap();
+    @Operation(summary = "Đặt mật khẩu mới (lần đầu đăng nhập) hoặc đổi mật khẩu")
+    @PreAuthorize("isAuthenticated()")
+    @PostMapping("/change-password")
+    ResponseEntity<AccountWrapper> changePassword(@Valid @RequestBody ChangePasswordRequest request);
 }

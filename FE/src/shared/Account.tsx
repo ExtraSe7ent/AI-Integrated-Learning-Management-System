@@ -1,265 +1,251 @@
 import { useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
-import { ArrowRight, BookOpen, ShieldCheck, LockKeyhole } from "lucide-react";
-import { useDemo } from "../data/DemoProvider";
-import { PageHeader, Panel, Button, Field, Badge, Dialog } from "./UI";
-import { useAccount } from "./AccountProvider";
-import { accountHome } from "../data/accounts";
+import { Navigate, useNavigate } from "react-router-dom";
+import { Eye, EyeOff, LifeBuoy, Lock } from "lucide-react";
+import { authApi } from "../api/endpoints";
+import { ApiError } from "../api/client";
+import { ROLE_HOME, useAccount } from "./AccountProvider";
+import { Field, Modal } from "./UI";
+import { initials } from "./format";
+
+/** Đăng nhập (mục 1.1, Hình 1 – 3) và hộp "Khôi phục tài khoản" (Hình 6). */
 export function DangNhap() {
-  const { signIn } = useAccount();
-  const [help, setHelp] = useState(false),
-    [error, setError] = useState(""),
-    [submitting, setSubmitting] = useState(false);
+  const { account, login } = useAccount();
   const navigate = useNavigate();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [recover, setRecover] = useState(false);
+
+  if (account) return <Navigate to={account.mustChange ? "/dat-mat-khau" : ROLE_HOME[account.role]} replace />;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    try {
+      const me = await login(username.trim(), password);
+      navigate(me.mustChange ? "/dat-mat-khau" : ROLE_HOME[me.role], { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Không đăng nhập được.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <div className="auth-layout">
-      <section className="auth-story">
-        <Link to="/sinh-vien/tong-quan">
-          <img src="/brand/vju-long.jpg" alt="Vietnam Japan University" />
-        </Link>
-        <div>
-          <span className="auth-mark">
-            <BookOpen size={32} />
-          </span>
-          <h1>
-            Học tập và giảng dạy
-            <br />
-            tại VJU.
-          </h1>
-          <p>
-            Nơi sinh viên học tập, giảng viên chia sẻ kiến thức và theo dõi lớp
-            học.
+    <div className="login">
+      <section className="intro">
+        <img className="lotus" src="/brand/lotus.svg" alt="" />
+        <img className="cherry" src="/brand/cherry-blossom.svg" alt="" />
+        <img className="brand-logo" src="/brand/vju-long.jpg" alt="Vietnam Japan University" />
+        <div className="hero">
+          <div className="script">Hệ thống LMS VJU</div>
+          <p className="lead">
+            Nơi sinh viên học tập, giảng viên chia sẻ kiến thức và theo dõi khóa học.
           </p>
-          <div className="auth-journey">
-            <span>Học liệu</span>
-            <ArrowRight size={18} />
-            <span>Bài tập</span>
-            <ArrowRight size={18} />
-            <span>Lớp học</span>
+        </div>
+        <div className="support">
+          <LifeBuoy size={20} className="red" style={{ flexShrink: 0 }} />
+          <div>
+            <div className="strong" style={{ fontSize: 14 }}>Cần hỗ trợ đăng nhập?</div>
+            <div className="small" style={{ color: "#5c554e" }}>Liên hệ quản trị viên VJU Learning để được cấp hoặc đặt lại mật khẩu.</div>
           </div>
         </div>
-        <small>VJU Learning · Vietnam Japan University</small>
       </section>
-      <section className="auth-form-wrap">
-        <div className="auth-form">
-          <h2>Chào mừng trở lại</h2>
-          <p>Đăng nhập vào VJU Learning.</p>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (submitting) return;
-              const f = new FormData(e.currentTarget);
-              setError("");
-              setSubmitting(true);
-              try {
-                const account = await signIn(
-                  String(f.get("username")),
-                  String(f.get("password")),
-                );
-                if (!account) {
-                  setError("Mã tài khoản hoặc mật khẩu không đúng. Vui lòng kiểm tra lại.");
-                  return;
-                }
-                navigate(account.mustChange ? "/doi-mat-khau" : accountHome(account.role), { replace: true });
-              } catch (error) {
-                setError(error instanceof Error ? error.message : "Không thể đăng nhập. Vui lòng thử lại.");
-              } finally {
-                setSubmitting(false);
-              }
-            }}
-          >
+      <section className="form">
+        <form onSubmit={submit} noValidate>
+          <h1>Đăng nhập</h1>
+          <p className="muted mb">Dùng tài khoản do nhà trường cấp.</p>
+          <div className="stack">
             <Field label="Mã tài khoản">
               <input
-                name="username"
-                required
-                autoComplete="username"
+                className={`input ${error ? "invalid" : ""}`}
                 placeholder="Nhập mã tài khoản"
+                value={username}
+                autoComplete="username"
+                onChange={(e) => setUsername(e.target.value)}
               />
             </Field>
             <Field label="Mật khẩu">
-              <input
-                name="password"
-                required
-                type="password"
-                autoComplete="current-password"
-                placeholder="Nhập mật khẩu"
-              />
+              <div style={{ position: "relative" }}>
+                <input
+                  className={`input ${error ? "invalid" : ""}`}
+                  type={show ? "text" : "password"}
+                  placeholder="Nhập mật khẩu"
+                  value={password}
+                  autoComplete="current-password"
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  style={{ position: "absolute", right: 4, top: 4 }}
+                  onClick={() => setShow((s) => !s)}
+                  aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                >
+                  {show ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
             </Field>
+            <div style={{ textAlign: "right" }}>
+              <button type="button" className="link small" onClick={() => setRecover(true)}>
+                Quên mật khẩu?
+              </button>
+            </div>
             {error && (
-              <p role="alert" className="error-text">
-                {error}
-              </p>
+              <div className="notice red" role="alert">
+                <Lock size={16} /> {error}
+              </div>
             )}
-            <button
-              type="button"
-              className="text-link forgot"
-              onClick={() => setHelp(true)}
-            >
-              Quên mật khẩu?
+            <button className="btn primary block" disabled={busy || !username || !password}>
+              Đăng nhập
             </button>
-            <Button type="submit" disabled={submitting} aria-busy={submitting}>
-              {submitting ? "Đang đăng nhập…" : "Đăng nhập"}
-              <ArrowRight size={17} />
-            </Button>
-          </form>
-          <p className="auth-disclaimer">
-            <ShieldCheck size={17} />
-            Sử dụng tài khoản do nhà trường cấp để đăng nhập.
-          </p>
-          <Link className="text-link" to="/doi-mat-khau">
-            Đổi mật khẩu lần đầu
-            <ArrowRight size={14} />
-          </Link>
-        </div>
+          </div>
+        </form>
       </section>
-      {help && (
-        <Dialog title="Khôi phục tài khoản" onClose={() => setHelp(false)}>
-          <p>
-            Liên hệ quản trị viên phụ trách LMS của trường để được cấp lại mật
-            khẩu. Chuẩn bị mã sinh viên hoặc mã giảng viên của bạn.
+      {recover && (
+        <Modal title="Khôi phục tài khoản" onClose={() => setRecover(false)}>
+          <p className="muted">
+            Hệ thống không tự gửi email đặt lại mật khẩu. Hãy liên hệ quản trị viên VJU Learning để được đặt lại mật khẩu. Sau khi
+            được đặt lại, đăng nhập bằng mật khẩu tạm và tạo mật khẩu mới.
           </p>
-          <Button onClick={() => setHelp(false)}>Đã hiểu</Button>
-        </Dialog>
+          <div className="actions">
+            <button className="btn primary" onClick={() => setRecover(false)}>
+              Đã hiểu
+            </button>
+          </div>
+        </Modal>
       )}
     </div>
   );
 }
-export function DoiMatKhau() {
-  const { account, changePassword } = useAccount();
+
+/** Đặt mật khẩu mới khi đăng nhập lần đầu hoặc sau khi Admin đặt lại (mục 1.2, Hình 4 – 5). */
+export function DatMatKhau() {
+  const { account, setAccount, logout, ready } = useAccount();
   const navigate = useNavigate();
-  const [error, setError] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  if (!ready) return null;
   if (!account) return <Navigate to="/dang-nhap" replace />;
+  if (!account.mustChange) return <Navigate to={ROLE_HOME[account.role]} replace />;
+  const mismatch = again.length > 0 && next !== again;
+  const short = next.length > 0 && next.length < 8;
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (next !== again) {
+      setError("Mật khẩu nhập lại chưa khớp.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const me = await authApi.changePassword(next, again);
+      setAccount(me);
+      navigate(ROLE_HOME[me.role], { replace: true });
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <div className="password-page">
-      <img src="/brand/vju-long.jpg" alt="VJU" />
-      <Panel>
-        <LockKeyhole size={28} />
-        <h1>Đặt mật khẩu mới</h1>
-        <p>Đặt mật khẩu riêng để bảo vệ tài khoản của bạn.</p>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            if (f.get("password") !== f.get("confirm")) {
-              setError("Hai mật khẩu chưa khớp. Vui lòng nhập lại.");
-              return;
-            }
-            try {
-              await changePassword(String(f.get("current") || ""), String(f.get("password")));
-              navigate(accountHome(account.role));
-            } catch (error) {setError(error instanceof Error ? error.message : "Không thể đổi mật khẩu.");}
-          }}
-        >
-          {!account.mustChange && <Field label="Mật khẩu hiện tại"><input name="current" type="password" required autoComplete="current-password" /></Field>}
-          <Field label="Mật khẩu mới" hint="Ít nhất 8 ký tự.">
-            <input
-              name="password"
-              aria-label="Mật khẩu mới"
-              minLength={8}
-              required
-              type="password"
-              autoComplete="new-password"
-            />
-          </Field>
-          <Field label="Nhập lại mật khẩu">
-            <input
-              name="confirm"
-              aria-label="Nhập lại mật khẩu"
-              minLength={8}
-              required
-              type="password"
-              autoComplete="new-password"
-            />
-          </Field>
-          {error && (
-            <p role="alert" className="error-text">
-              {error}
-            </p>
-          )}
-          <Button>
-            Tiếp tục
-            <ArrowRight size={16} />
-          </Button>
+    <div className="login">
+      <section className="intro">
+        <img src="/brand/vju-long.jpg" alt="Vietnam Japan University" />
+        <div className="script">Hệ thống LMS VJU</div>
+        <div />
+      </section>
+      <section className="form">
+        <form onSubmit={save} noValidate>
+          <h1>Đặt mật khẩu mới</h1>
+          <p className="muted mb">Đây là lần đăng nhập đầu tiên. Hãy tạo mật khẩu riêng.</p>
+          <div className="stack">
+            <Field label="Mật khẩu mới" error={short ? "Ít nhất 8 ký tự." : undefined} hint="Ít nhất 8 ký tự.">
+              <input className={`input ${short ? "invalid" : ""}`} type="password" value={next} onChange={(e) => setNext(e.target.value)} />
+            </Field>
+            <Field label="Nhập lại mật khẩu" error={mismatch ? "Mật khẩu nhập lại chưa khớp." : undefined}>
+              <input
+                className={`input ${mismatch ? "invalid" : ""}`}
+                type="password"
+                value={again}
+                onChange={(e) => setAgain(e.target.value)}
+              />
+            </Field>
+            {error && !mismatch && <div className="notice red">{error}</div>}
+            <button className="btn primary block" disabled={busy || next.length < 8 || !again || mismatch}>
+              Lưu mật khẩu
+            </button>
+            <button
+              type="button"
+              className="btn ghost block"
+              onClick={() => {
+                logout();
+                navigate("/dang-nhap");
+              }}
+            >
+              Quay lại đăng nhập
+            </button>
+          </div>
         </form>
-      </Panel>
+      </section>
     </div>
   );
 }
-export function HoSo({ teacher = false }: { teacher?: boolean }) {
-  const { data, setData, notify } = useDemo();
-  const profile = teacher ? data.teacherProfile : data.profile;
+
+/** Hồ sơ cá nhân (mục 1.3, Hình 7): chỉ xem, các dòng đều có biểu tượng khóa. */
+export function HoSo() {
+  const { account } = useAccount();
+  if (!account) return null;
+  const lines: [string, string | undefined][] =
+    account.role === "sinh-vien"
+      ? [
+          ["Họ và tên", account.name],
+          ["Email", account.email],
+          ["Mã sinh viên", account.id],
+          ["Ngành học", account.major],
+        ]
+      : account.role === "giang-vien"
+        ? [
+            ["Tên giảng viên", account.name],
+            ["Đơn vị", account.unit],
+            ["Email", account.email],
+            ["Trạng thái", account.active ? "Đang hoạt động" : "Vô hiệu hóa"],
+          ]
+        : [
+            ["Họ và tên", account.name],
+            ["Email", account.email],
+            ["Đơn vị", account.unit],
+            ["Trạng thái", account.active ? "Đang hoạt động" : "Vô hiệu hóa"],
+          ];
   return (
     <>
-      <PageHeader
-        title="Hồ sơ cá nhân"
-        description="Thông tin tài khoản trong không gian VJU Learning."
-      />
-      {teacher && <Panel title="Agent AI cá nhân"><p>Kết nối ứng dụng AI để hỗ trợ soạn bài trong các lớp bạn phụ trách.</p><Link className="text-link" to="/giang-vien/ket-noi-agent">Kết nối agent AI <ArrowRight size={16}/></Link></Panel>}
-      <div className="profile-layout">
-        <Panel>
-          <div className="profile-avatar">{teacher ? "MA" : "QA"}</div>
-          <h2>{profile.name}</h2>
-          <Badge tone="red">{teacher ? "Giảng viên" : "Sinh viên"}</Badge>
-          <hr />
-          <dl className="detail-list">
-            <div>
-              <dt>Mã tài khoản</dt>
-              <dd>{teacher ? "GV001" : "23110149"}</dd>
+      <div className="page-head">
+        <h1>Hồ sơ cá nhân</h1>
+      </div>
+      <div className="card profile-card">
+        <div className="row mb">
+          <span className="avatar lg">{initials(account.name)}</span>
+          <div>
+            <h2>{account.name}</h2>
+            <div className="row mt-s">
+              <span className="muted">{account.roleLabel}</span>
+              <span className="badge dot green">Đang hoạt động</span>
             </div>
-            <div>
-              <dt>Đơn vị</dt>
-              <dd>Khoa Công nghệ tiên tiến</dd>
-            </div>
-            <div>
-              <dt>Trạng thái</dt>
-              <dd>Đang hoạt động</dd>
-            </div>
-          </dl>
-        </Panel>
-        <Panel title="Thông tin cá nhân">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              setData((d) => ({
-                ...d,
-                [teacher ? "teacherProfile" : "profile"]: {
-                  name: String(f.get("name")),
-                  email: String(f.get("email")),
-                  phone: String(f.get("phone")),
-                  major: profile.major,
-                },
-              }));
-              notify("Đã lưu hồ sơ trên trình duyệt này.");
-            }}
-          >
-            <div className="form-grid">
-              <Field label="Họ và tên">
-                <input required name="name" defaultValue={profile.name} />
-              </Field>
-              <Field label="Email">
-                <input
-                  required
-                  name="email"
-                  type="email"
-                  defaultValue={profile.email}
-                />
-              </Field>
-              <Field label="Số điện thoại">
-                <input name="phone" type="tel" defaultValue={profile.phone} />
-              </Field>
-              <Field label={teacher ? "Chuyên môn" : "Ngành học"}>
-                <input readOnly value={profile.major} />
-              </Field>
-            </div>
-            <Button>Lưu thông tin</Button>
-          </form>
-          <hr />
-          <h3>Bảo mật tài khoản</h3>
-          <Link className="button secondary" to="/doi-mat-khau">
-            Đổi mật khẩu
-          </Link>
-        </Panel>
+          </div>
+        </div>
+        {lines.map(([k, v]) => (
+          <div className="profile-line" key={k}>
+            <span className="k">{k}</span>
+            <span className="v">{v ?? "–"}</span>
+            <Lock size={15} className="muted" aria-label="Chỉ xem" />
+          </div>
+        ))}
       </div>
     </>
   );

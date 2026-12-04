@@ -12,7 +12,7 @@ Claude / ChatGPT / Gemini ──> Render: vju-lms-mcp ──(khóa dịch vụ)�
 | Phần | Nơi chạy | Vì sao |
 |---|---|---|
 | FE (React + Vite) | Vercel | Là file tĩnh, đúng sở trường của Vercel |
-| BE (Spring Boot, Java 21) | Render (Docker) | Vercel không chạy Java |
+| BE (Spring Boot, Java 17+) | Render (Docker) | Vercel không chạy Java |
 | MCP (Node) | Render (Docker) | Cần tiến trình chạy liên tục |
 | Cơ sở dữ liệu | Supabase (PostgreSQL) | BE đã hỗ trợ PostgreSQL |
 
@@ -45,14 +45,6 @@ openssl rand -base64 48   # LMS_JWT_SECRET
 ```
 
 ```bash
-openssl rand -base64 32   # LMS_AES_PASSPHRASE
-```
-
-```bash
-openssl rand -hex 16      # LMS_AES_SALT
-```
-
-```bash
 openssl rand -base64 48   # LMS_MCP_INTERNAL_KEY (BE) và MCP_INTERNAL_KEY (MCP): dùng CÙNG một giá trị
 ```
 
@@ -60,7 +52,7 @@ openssl rand -base64 48   # LMS_MCP_INTERNAL_KEY (BE) và MCP_INTERNAL_KEY (MCP)
 openssl rand -base64 48   # MCP_TOKEN_SECRET
 ```
 
-Không đổi `LMS_AES_PASSPHRASE` và `LMS_AES_SALT` sau khi đã có dữ liệu: dữ liệu mã hóa (email, tệp, đăng ký ứng dụng AI) sẽ không đọc được nữa.
+Hạn chế đổi `LMS_JWT_SECRET` sau khi đã chạy: mọi người dùng bị đăng xuất, và đăng ký ứng dụng AI (được mã hóa bằng khóa suy ra từ bí mật này) không đọc được nữa nên ứng dụng AI phải kết nối lại từ đầu.
 
 ## Bước 1. Supabase
 
@@ -79,7 +71,7 @@ Không đổi `LMS_AES_PASSPHRASE` và `LMS_AES_SALT` sau khi đã có dữ li�
 | Biến | Giá trị |
 |---|---|
 | `DB_HOST`, `DB_USER`, `DB_PASSWORD` | Từ Supabase (Bước 1) |
-| `LMS_JWT_SECRET`, `LMS_AES_PASSPHRASE`, `LMS_AES_SALT` | Từ Bước 0 |
+| `LMS_JWT_SECRET` | Từ Bước 0 |
 | `LMS_MCP_INTERNAL_KEY` | Khóa dịch vụ (Bước 0) |
 | `LMS_MCP_PUBLIC_URL` | `https://vju-lms-mcp.onrender.com` (chỉ origin, không có `/mcp`) |
 | `LMS_CORS_ORIGINS` | Địa chỉ Vercel của FE (Bước 3). Có thể để tạm, quay lại điền sau |
@@ -119,6 +111,7 @@ FE gọi `/api/...` cùng địa chỉ với trang, Vercel chuyển tiếp sang 
 
 - **Dịch vụ ngủ khi không có người dùng** (Render miễn phí). Lần gọi đầu sau khi ngủ có thể chậm vài chục giây (BE Java còn lâu hơn MCP), ứng dụng AI có thể báo timeout. Trước buổi demo hãy mở trang FE và gọi thử MCP cho cả hai dậy, hoặc dùng gói chạy liên tục.
 - **Đĩa của Render miễn phí không bền.** BE lưu tệp tải lên (PDF, video) và PDF mẫu trong thư mục tạm; khi dịch vụ khởi động lại, các tệp đó mất còn bản ghi trong DB vẫn còn, nên tài liệu mẫu có thể báo lỗi tải. Muốn bền cần ổ đĩa trả phí hoặc đổi sang kho lưu trữ đối tượng (cần sửa code).
+- **Video tải lên tới 500 MB** (`VIDEO_MAX_MB`): reverse proxy đặt trước BE (nginx `client_max_body_size`, giới hạn request của nền tảng) phải cho phép request cỡ đó, và ổ lưu trữ phải đủ chỗ. Video YouTube/Vimeo không chiếm dung lượng; BE chỉ gọi oEmbed của YouTube/Vimeo khi giảng viên dán liên kết (tắt bằng `VIDEO_LOOKUP_ENABLED=false`).
 - **Supabase miễn phí có thể tạm dừng project khi lâu không dùng.** Khi đó BE không kết nối được DB cho tới khi bạn bật lại trong bảng điều khiển.
 - **Dữ liệu mẫu và mật khẩu mẫu công khai.** Ai biết `GV001` / `12345678` đều đăng nhập được trang demo của bạn. Chỉ dùng dữ liệu giả, không đưa dữ liệu thật của sinh viên lên đây.
 - **Tính năng AI** cần `OPENROUTER_API_KEY` và `VILAO_API_KEY` (không có thì dùng trợ lý theo luật). Thêm trong Render nếu cần.

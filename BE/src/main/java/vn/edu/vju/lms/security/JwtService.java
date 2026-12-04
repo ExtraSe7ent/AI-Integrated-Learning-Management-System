@@ -32,6 +32,7 @@ public class JwtService {
         return issue(userId, ttl);
     }
 
+    /** A login with its own lifetime, e.g. the short one the MCP service uses on a lecturer's behalf. */
     public String issue(String userId, Duration lifetime) {
         Instant now = Instant.now();
         return Jwts.builder()

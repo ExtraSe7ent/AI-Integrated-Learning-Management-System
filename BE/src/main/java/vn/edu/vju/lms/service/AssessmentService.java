@@ -2,23 +2,30 @@ package vn.edu.vju.lms.service;
 
 import java.util.List;
 import java.util.Map;
-import vn.edu.vju.lms.ai.EssayGrader;
-import vn.edu.vju.lms.wrapper.AssessmentWrapper;
+import vn.edu.vju.lms.wrapper.AssessmentWrappers.AttemptView;
+import vn.edu.vju.lms.wrapper.AssessmentWrappers.PostClassView;
+import vn.edu.vju.lms.wrapper.AssessmentWrappers.PreClassView;
 
+/**
+ * Bài tập trước lớp (mục 2.4) và sau lớp (mục 2.5, 2.6). After-class work is timed, saved automatically and
+ * submitted automatically when time runs out; only attempt 1 counts, later attempts are practice. Essays are
+ * graded by AI and that grade is official; a student who disagrees sends an appeal.
+ */
 public interface AssessmentService {
 
-    /** A student gets their own records; staff get the latest submission per assignment. */
-    Map<String, AssessmentWrapper> visibleToCurrentUser();
+    PreClassView preClass(String lessonId);
 
-    /** Starts, autosaves or submits for a student; grades for a lecturer. Scores are always computed here. */
-    AssessmentWrapper save(String assignmentId, AssessmentWrapper wrapper);
+    PreClassView savePre(String lessonId, Map<String, List<String>> answers);
 
-    /** Every submission of one assignment, for the lecturer's grading list. */
-    List<AssessmentWrapper> submissions(String assignmentId);
+    PreClassView submitPre(String lessonId);
 
-    /** Suggested essay points for one submission; nothing is saved until the lecturer publishes. */
-    List<EssayGrader.Draft> essayDrafts(String assignmentId, String studentId);
+    PostClassView postClass(String lessonId);
 
-    /** Applies an accepted appeal: changes one question's points and recomputes the total. */
-    void regrade(String studentId, String assignmentId, int questionIndex, double points);
+    AttemptView startPost(String lessonId);
+
+    AttemptView attempt(String attemptId);
+
+    AttemptView saveAnswers(String attemptId, Map<String, List<String>> answers);
+
+    AttemptView submit(String attemptId);
 }

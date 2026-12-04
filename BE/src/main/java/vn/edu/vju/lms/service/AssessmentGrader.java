@@ -1,62 +1,122 @@
 package vn.edu.vju.lms.service;
 
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
-import vn.edu.vju.lms.entity.Assignment;
-import vn.edu.vju.lms.entity.ExamQuestion;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.springframework.stereotype.Component;
+import vn.edu.vju.lms.ai.EssayGrader;
+import vn.edu.vju.lms.entity.Attempt;
+import vn.edu.vju.lms.entity.GradeItem;
+import vn.edu.vju.lms.entity.Question;
 
 /**
- * Scores an exam. Multiple choice and fill-in are graded here; an essay stays at 0 until the AI grader or the
- * lecturer sets its points, as in quiz_grading.py.
+ * Grading rules (mục 2.5, 2.6, 3.5): trắc nghiệm all-or-nothing; điền từ split evenly over its blanks, matched
+ * without letter case against every accepted answer; tự luận is graded by AI against the sample answer and that
+ * grade is official at once. A student who disagrees sends an appeal and the lecturer regrades by hand (mục 2.7, 3.9).
+ * An unanswered question scores 0.
  */
-public final class AssessmentGrader {
+@Component
+public class AssessmentGrader {
 
-    public static final List<ExamQuestion> DEFAULT_QUESTIONS = List.of(
-            new ExamQuestion(ExamQuestion.CHOICE, "Trong kiến trúc REST, tài nguyên được định danh bằng gì?",
-                    List.of("Một URI duy nhất", "Một kết nối TCP", "Một bảng trong database", "Một phiên đăng nhập"),
-                    "0", 4.0, "Tài nguyên được định danh bằng URI."),
-            new ExamQuestion(ExamQuestion.BLANK, "Điền HTTP method dùng để tạo tài nguyên mới.", null,
-                    "POST", 3.0, "POST được dùng để tạo tài nguyên mới."),
-            new ExamQuestion(ExamQuestion.ESSAY,
-                    "Thiết kế API cho thao tác mượn sách. Đề xuất endpoint, method và mã trạng thái phản hồi, giải thích lựa chọn của bạn.",
-                    null, "Có endpoint cho lượt mượn = loans|borrow; Chọn method POST = post; Nêu mã phản hồi = 201|created",
-                    3.0, "Gợi ý: POST /api/loans, trả về 201 khi tạo lượt mượn thành công."));
+    public static final String CORRECT = "CORRECT";
+    public static final String PARTIAL = "PARTIAL";
+    public static final String WRONG = "WRONG";
+    private static final Pattern BLANK = Pattern.compile("_{3,}");
 
-    private AssessmentGrader() {
+    private final EssayGrader essayGrader;
+
+    public AssessmentGrader(EssayGrader essayGrader) {
+        this.essayGrader = essayGrader;
     }
 
-    public static List<ExamQuestion> questionsOf(Assignment assignment) {
-        List<ExamQuestion> questions = assignment.getQuestions();
-        return questions == null || questions.isEmpty() ? DEFAULT_QUESTIONS : questions;
-    }
-
-    public static List<Double> grade(List<String> answers) {
-        return grade(DEFAULT_QUESTIONS, answers);
-    }
-
-    public static List<Double> grade(List<ExamQuestion> questions, List<String> answers) {
-        List<Double> points = new ArrayList<>();
-        for (int i = 0; i < questions.size(); i++) {
-            ExamQuestion question = questions.get(i);
-            points.add(isCorrect(question, i < answers.size() ? answers.get(i) : null) ? question.getPoints() : 0.0);
+    public static int blankCount(String content) {
+        Matcher matcher = BLANK.matcher(content == null ? "" : content);
+        int count = 0;
+        while (matcher.find()) {
+            count++;
         }
-        return points;
+        return count;
     }
 
-    public static boolean isCorrect(ExamQuestion question, String answer) {
-        if (answer == null || question.isEssay()) {
-            return false;
+    public GradeItem grade(Question question, List<String> answer, GradeItem previous) {
+        double max = question.getPoints();
+        List<String> given = answer == null ? List.of() : answer;
+        switch (question.getType()) {
+            case "MCQ" -> {
+                boolean right = !given.isEmpty() && question.getCorrectIndex() != null
+                        && given.get(0).equals(String.valueOf(question.getCorrectIndex()));
+                return new GradeItem(right ? max : 0, max, right ? CORRECT : WRONG, null, null, false);
+            }
+            case "FILL" -> {
+                List<List<String>> blanks = question.getBlanks();
+                if (blanks.isEmpty()) {
+                    return new GradeItem(0, max, WRONG, null, null, false);
+                }
+                int right = 0;
+                for (int i = 0; i < blanks.size(); i++) {
+                    String value = i < given.size() ? TextNormalizer.answer(given.get(i)) : "";
+                    if (!value.isEmpty() && blanks.get(i).stream().map(TextNormalizer::answer).anyMatch(value::equals)) {
+                        right++;
+                    }
+                }
+                double points = Math.round(max * right / blanks.size() * 100) / 100.0;
+                return new GradeItem(points, max, statusFor(points, max), null, null, false);
+            }
+            default -> {
+                // A lecturer's appeal regrade is final; an AI grade on the same scale is not recomputed either, so an
+                // unrelated "Cập nhật" of the lesson does not move essay scores.
+                if (previous != null && (previous.isManual() || previous.getAiPoints() != null) && previous.getMax() == max) {
+                    return previous;
+                }
+                String text = given.isEmpty() ? "" : given.get(0);
+                if (text.isBlank()) {
+                    return new GradeItem(0, max, WRONG, 0.0, "Chưa có câu trả lời.", false);
+                }
+                EssayGrader.Draft graded = essayGrader.grade(question.getContent(), question.getSampleAnswer(), text, max);
+                return new GradeItem(graded.points(), max, statusFor(graded.points(), max), graded.points(), graded.comment(), false);
+            }
         }
-        if (ExamQuestion.CHOICE.equals(question.getType())) {
-            return question.getCorrect().equals(answer);
-        }
-        String given = TextNormalizer.forComparison(answer);
-        return !given.isEmpty() && Arrays.stream(question.getCorrect().split("\\|"))
-                .map(TextNormalizer::forComparison).anyMatch(given::equals);
     }
 
-    public static double total(List<Double> points) {
-        return Math.round(points.stream().mapToDouble(Double::doubleValue).sum() * 10) / 10.0;
+    /**
+     * Grades every question and recomputes the total. Answers of a submitted attempt never change, so on a regrade
+     * after "Cập nhật" the previous essay grade is passed in and kept.
+     */
+    public void gradeAttempt(Attempt attempt, List<Question> questions) {
+        Map<String, GradeItem> results = new LinkedHashMap<>();
+        for (Question question : questions) {
+            results.put(question.getId(), grade(question, attempt.getAnswers().get(question.getId()),
+                    attempt.getResults().get(question.getId())));
+        }
+        attempt.setResults(results);
+        total(attempt);
+    }
+
+    public static void total(Attempt attempt) {
+        double score = 0;
+        double max = 0;
+        for (GradeItem item : attempt.getResults().values()) {
+            score += item.getPoints();
+            max += item.getMax();
+        }
+        attempt.setScore(Math.round(score * 100) / 100.0);
+        attempt.setMaxScore(max);
+    }
+
+    /** Status of a points value against its maximum. */
+    public static String statusFor(double points, double max) {
+        return points >= max ? CORRECT : points <= 0 ? WRONG : PARTIAL;
+    }
+
+    /** The answer key as shown in "Chi tiết bài làm" (đáp án đúng). */
+    public static List<String> correctAnswer(Question question) {
+        return switch (question.getType()) {
+            case "MCQ" -> question.getCorrectIndex() == null ? List.of() : List.of(String.valueOf(question.getCorrectIndex()));
+            case "FILL" -> new ArrayList<>(question.getBlanks().stream().map(b -> String.join(" / ", b)).toList());
+            default -> question.getSampleAnswer() == null ? List.of() : List.of(question.getSampleAnswer());
+        };
     }
 }

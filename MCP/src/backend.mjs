@@ -18,8 +18,13 @@ export class LmsBackend {
       });
     } catch { throw new BackendError(503, 'Không kết nối được BE. Thao tác ghi có thể đã được lưu; kiểm tra lại trước khi gửi yêu cầu mới.'); }
     if (!response.ok) {
-      // Do not forward upstream HTML, stack traces or credential-bearing bodies to agents.
-      throw new BackendError(response.status, ({401:'Phiên đăng nhập hết hạn hoặc thông tin đăng nhập không đúng.',403:'Không có quyền thao tác trong lớp này.',404:'Không tìm thấy nội dung.',400:'Dữ liệu không hợp lệ theo quy tắc LMS.',409:'Nội dung đã thay đổi hoặc xung đột.'})[response.status] || 'BE từ chối thao tác.');
+      // Do not forward upstream HTML, stack traces or credential-bearing bodies to agents. A business-rule refusal
+      // (400/409) carries a short Vietnamese sentence written by the LMS itself; that one helps the lecturer and is kept.
+      let message;
+      if ([400, 409].includes(response.status)) {
+        try { const body = await response.json(); if (typeof body?.message === 'string' && body.message.length <= 300) message = body.message; } catch { /* not JSON */ }
+      }
+      throw new BackendError(response.status, message || ({401:'Phiên đăng nhập hết hạn hoặc thông tin đăng nhập không đúng.',403:'Không có quyền thao tác trong khóa học này.',404:'Không tìm thấy nội dung.',400:'Dữ liệu không hợp lệ theo quy tắc LMS.',409:'Nội dung đã thay đổi hoặc xung đột.'})[response.status] || 'BE từ chối thao tác.');
     }
     return response.status === 204 ? null : response.json();
   }

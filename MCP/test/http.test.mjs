@@ -14,16 +14,23 @@ const backend={
  async login(username,password){if(username!=='gv1'||password!=='demo-password')throw new Error('bad login');return {token:'BE-JWT-NEVER-EXPOSE',account};},
  async request(path,token,options={}){
   assert.equal(token,'BE-JWT-NEVER-EXPOSE');
+  const deny=()=>{const e=new Error('Không có quyền thao tác trong khóa học này.');e.status=403;throw e;};
+  if(path.includes('foreign'))deny();
   if(path==='/api/auth/me')return account;
-  if(options.method==='PUT'){if(path.includes('foreign')||path.includes('pending')){const e=new Error('Publication denied');e.status=path.includes('foreign')?403:400;throw e;}writes.push(options);return {id:path.split('/').at(-1),...options.body};}
-  if(path==='/api/class-info/class1/gradebook')return {classId:'class1',className:'My class',assignments:[{id:'a1',title:'Quiz 1'}],students:[{id:'SV001',name:'Nguyen Van A',email:'sv001@example.edu',grades:[{assignmentId:'a1',score:8.5,approved:true}]},{id:'SV002',name:'Tran Thi B',email:'sv002@example.edu',grades:[{assignmentId:'a1'}]}]};
-  if(path==='/api/class-info/foreign/gradebook'){const e=new Error('Không có quyền thao tác trong lớp này.');e.status=403;throw e;}
-  if(path.startsWith('/api/class-info/search'))return {content:[{id:'class1',name:'My class',studentIds:['private-student'],studentCount:1}],page:0,size:20,totalElements:1,totalPages:1};
-  if(path==='/api/class-info/foreign'){const e=new Error('Không có quyền thao tác trong lớp này.');e.status=403;throw e;}
-  if(options.method==='POST'){if(options.body.classId==='foreign'){const e=new Error('Không có quyền thao tác trong lớp này.');e.status=403;throw e;}writes.push(options);return {id:`created-${writes.length}`,...options.body};}
-  if(path==='/api/lessons/draft')return {id:'draft',published:false};
-  if(path==='/api/lessons/live')return {id:'live',published:true};
-  return {content:[]};
+  if(path==='/api/lecturer/courses?status=ALL')return [{id:'course1',code:'CSE301',name:'Phát triển ứng dụng nâng cao',semester:'HK I',status:'ONGOING',studentCount:36,lessonCount:6,openFeedback:1,lecturerId:'private-field',continueLabel:'private-field'}];
+  if(path==='/api/lecturer/courses/course1/gradebook')return {courseId:'course1',courseCode:'CSE301',courseName:'PTUD',columns:[{lessonId:'l1',title:'BT 1'}],rows:[{studentId:'SV001',name:'Nguyen Van A',email:'sv001@example.edu',averageScore:8.5,scores:[8.5]},{studentId:'SV002',name:'Tran Thi B',email:'sv002@example.edu',scores:[null]}]};
+  if(path==='/api/lessons/draft')return {lesson:{id:'draft',title:'Bài nháp',status:'DRAFT'},slide:{fileName:'Bai1.pdf'},pre:{phase:'PRE'},post:{phase:'POST',closeAt:'2026-12-31T16:59:00Z',durationMinutes:30}};
+  if(path==='/api/lessons/noslide')return {lesson:{id:'noslide',title:'Bài chưa có slide',status:'DRAFT'}};
+  if(path==='/api/lessons/live')return {lesson:{id:'live',title:'Bài đã công bố',status:'PUBLISHED'},slide:{fileName:'Bai2.pdf'}};
+  if(path==='/api/lessons/live/pending-changes')return {changes:[{kind:'QUESTION',action:'CREATE',label:'Câu 4 · Mới',detail:'REST là gì?'}],affectedStudents:36,attemptsToRegrade:0,openFeedback:0};
+  if(path==='/api/lessons/draft/pending-changes')return {changes:[],affectedStudents:0,attemptsToRegrade:0,openFeedback:0};
+  if(options.method&&options.method!=='GET'){
+   writes.push({path,...options});
+   if(path==='/api/live/sessions')return {session:{id:'s1',code:'518362',title:options.body.title||'Bài',status:'WAITING'},questions:options.body.questions,totalSeconds:options.body.questions.reduce((t,q)=>t+q.seconds,0)};
+   if(path.endsWith('/apply-changes'))return {lesson:{id:'live',status:'PUBLISHED',pendingChanges:0}};
+   return {id:`created-${writes.length}`,...(options.body||{}),status:'DRAFT'};
+  }
+  return [];
  }
 };
 before(async()=>{
@@ -67,19 +74,52 @@ test('consent refuses a cross-origin form and denial returns access_denied',asyn
  const f=await begin();assert.equal((await post('/consent',{flow:f.flow,csrf:f.csrf},{Cookie:f.cookie,Origin:'https://evil.example'})).status,403);
  const r=await fetch(base+'/consent',{method:'POST',redirect:'manual',headers:{Origin:base,Cookie:f.cookie,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({flow:f.flow,csrf:f.csrf,decision:'deny'})});assert.equal(new URL(r.headers.get('location')).searchParams.get('error'),'access_denied');
 });
-test('actual SDK client lists tools and returns class summaries without student identities',async()=>{
- const c=await connect(await access());try{const tools=await c.listTools();assert.equal(tools.tools.length,9);assert.deepEqual(tools.tools[0]._meta.securitySchemes,[{type:'oauth2',scopes:['lms:read']}]);assert.ok(!tools.tools.some(t=>/release|delete|set_grade|update_grade/.test(t.name)));const r=await c.callTool({name:'list_my_classes',arguments:{}});assert.ok(!JSON.stringify(r).includes('private-student'));assert.ok(!JSON.stringify(r).includes('BE-JWT'));}finally{await c.close();}
+test('actual SDK client lists tools and returns course summaries without extra fields',async()=>{
+ const c=await connect(await access());try{const tools=await c.listTools();assert.equal(tools.tools.length,11);assert.deepEqual(tools.tools[0]._meta.securitySchemes,[{type:'oauth2',scopes:['lms:read']}]);assert.ok(!tools.tools.some(t=>/release|delete|grade_update|set_grade|respond|appeal/.test(t.name)));const r=await c.callTool({name:'list_my_courses',arguments:{}});assert.ok(!r.isError);assert.equal(r.structuredContent.result[0].code,'CSE301');assert.ok(!JSON.stringify(r).includes('private-field'));assert.ok(!JSON.stringify(r).includes('BE-JWT'));}finally{await c.close();}
 });
-test('read scope cannot write; foreign classes denied; schema cannot smuggle published flag',async()=>{
- const c=await connect(await access(['lms:read']));try{const r=await c.callTool({name:'create_lesson_draft',arguments:{requestKey:'read-denied',classId:'class1',title:'Test',slides:[]}});assert.equal(r.isError,true);assert.match(r._meta['mcp/www_authenticate'][0],/insufficient_scope/);}finally{await c.close();}
- const w=await connect(await access());try{assert.equal((await w.callTool({name:'list_lessons',arguments:{classId:'foreign'}})).isError,true);assert.equal((await w.callTool({name:'create_lesson_draft',arguments:{requestKey:'foreign-denied',classId:'foreign',title:'Test',slides:[]}})).isError,true);const r=await w.callTool({name:'create_lesson_draft',arguments:{requestKey:'published-smuggle',classId:'class1',title:'Test',slides:[],published:true}});assert.ok(!r.isError);assert.equal(r.structuredContent.result.published,false);}finally{await w.close();}
+test('read scope cannot write; foreign courses denied; schema cannot smuggle a published flag',async()=>{
+ const c=await connect(await access(['lms:read']));try{const r=await c.callTool({name:'create_lesson_draft',arguments:{requestKey:'read-denied',courseId:'course1',title:'Test'}});assert.equal(r.isError,true);assert.match(r._meta['mcp/www_authenticate'][0],/insufficient_scope/);}finally{await c.close();}
+ const w=await connect(await access());try{assert.equal((await w.callTool({name:'list_lessons',arguments:{courseId:'foreign'}})).isError,true);assert.equal((await w.callTool({name:'create_lesson_draft',arguments:{requestKey:'foreign-denied',courseId:'foreign',title:'Test'}})).isError,true);const r=await w.callTool({name:'create_lesson_draft',arguments:{requestKey:'published-smuggle',courseId:'course1',title:'Test',published:true,status:'PUBLISHED'}});assert.ok(!r.isError);assert.deepEqual(writes.at(-1).body,{title:'Test'});assert.equal(r.structuredContent.result.status,'DRAFT');}finally{await w.close();}
 });
 test('retry and simultaneous writes are deduplicated; changed payload rejected',async()=>{
  const c=await connect(await access());try{
-  const args={requestKey:'same-intent-test',classId:'class1',title:'Same',slides:['One']};const initial=writes.length;
+  const args={requestKey:'same-intent-test',courseId:'course1',title:'Same'};const initial=writes.length;
   const [a,b]=await Promise.all([c.callTool({name:'create_lesson_draft',arguments:args}),c.callTool({name:'create_lesson_draft',arguments:args})]);assert.deepEqual(a,b);assert.equal(writes.length,initial+1);
   assert.equal((await c.callTool({name:'create_lesson_draft',arguments:{...args,title:'Changed'}})).isError,true);
-  assert.equal((await c.callTool({name:'create_questions',arguments:{requestKey:'live-question',lessonId:'live',questions:[{text:'Q',options:['A','B','C','D'],correct:0,explanation:'A'}]}})).isError,true);
+ }finally{await c.close();}
+});
+test('questions are mapped to the LMS editor forms and sent as one batch',async()=>{
+ const c=await connect(await access());try{
+  const r=await c.callTool({name:'create_questions',arguments:{requestKey:'question-batch',lessonId:'draft',phase:'POST',questions:[
+   {type:'choice',text:'GET dùng để?',options:['Đọc','Xóa'],correct:0,points:3},
+   {type:'blank',text:'Tạo mới dùng ___ và trả về ___.',answers:[['POST'],['201','201 Created']],points:3},
+   {type:'essay',text:'Thiết kế API mượn sách',sampleAnswer:'POST /loans, PATCH /loans/{id}',points:4}]}});
+  assert.ok(!r.isError,JSON.stringify(r));const sent=writes.at(-1);assert.equal(sent.path,'/api/lessons/draft/questions/batch');
+  assert.deepEqual(sent.body.questions.map(q=>q.type),['MCQ','FILL','ESSAY']);assert.deepEqual(sent.body.questions[1].blanks,[['POST'],['201','201 Created']]);assert.ok(sent.body.questions.every(q=>q.phase==='POST'));
+ }finally{await c.close();}
+});
+test('live session questions become MCQ, MULTI and FILL and the join code is returned',async()=>{
+ const c=await connect(await access());try{
+  const r=await c.callTool({name:'create_live_session',arguments:{requestKey:'live-session',courseId:'course1',lessonId:'draft',title:'Ôn tập',questions:[
+   {type:'single',text:'Giao thức của REST?',options:['HTTP','FTP'],correct:0},{type:'multiple',text:'Idempotent?',options:['GET','POST','PUT'],correct:[0,2]},{type:'short',text:'Không tìm thấy là mã?',answers:['404']}]}});
+  assert.ok(!r.isError,JSON.stringify(r));assert.equal(r.structuredContent.result.code,'518362');
+  assert.deepEqual(writes.at(-1).body.questions.map(q=>[q.type,q.correct]),[['MCQ',['0']],['MULTI',['0','2']],['FILL',['404']]]);
+ }finally{await c.close();}
+});
+test('publication needs a slide and confirmation; changes are applied only when pending; published schedules stay on the web',async()=>{
+ const c=await connect(await access(['lms:read','lms:draft','lms:publish']));try{
+  assert.match((await c.callTool({name:'publish_lesson',arguments:{requestKey:'publish-noslide',lessonId:'noslide',confirmed:true}})).content[0].text,/Cần có slide/);
+  assert.equal((await c.callTool({name:'publish_lesson',arguments:{requestKey:'publish-unconfirmed',lessonId:'draft',confirmed:false}})).isError,true);
+  assert.ok(!(await c.callTool({name:'publish_lesson',arguments:{requestKey:'publish-draft',lessonId:'draft',confirmed:true}})).isError);
+  assert.equal(writes.at(-1).path,'/api/lessons/draft/publish');
+  const applied=await c.callTool({name:'apply_lesson_changes',arguments:{requestKey:'apply-live',lessonId:'live',confirmed:true}});assert.equal(applied.structuredContent.result.applied.length,1);
+  assert.equal((await c.callTool({name:'apply_lesson_changes',arguments:{requestKey:'apply-draft',lessonId:'draft',confirmed:true}})).isError,true);
+  assert.equal((await c.callTool({name:'set_assignment_schedule',arguments:{requestKey:'schedule-live',lessonId:'live',phase:'POST',opensAt:'2026-12-15T17:00:00+07:00'}})).isError,true);
+  assert.equal((await c.callTool({name:'set_assignment_schedule',arguments:{requestKey:'schedule-bad',lessonId:'draft',phase:'POST',opensAt:'2026-12-15T17:00:00+07:00',closesAt:'2026-12-14T17:00:00+07:00'}})).isError,true);
+  assert.ok(!(await c.callTool({name:'set_assignment_schedule',arguments:{requestKey:'schedule-draft',lessonId:'draft',phase:'POST',opensAt:'2026-12-15T17:00:00+07:00',closesAt:'2026-12-22T23:59:00+07:00',minutes:30}})).isError);
+  assert.deepEqual(writes.at(-1).body,{phase:'POST',openAt:'2026-12-15T17:00:00+07:00',closeAt:'2026-12-22T23:59:00+07:00',durationMinutes:30});
+  assert.ok(!(await c.callTool({name:'set_assignment_schedule',arguments:{requestKey:'schedule-open-only',lessonId:'draft',phase:'POST',opensAt:'2026-12-16T17:00:00+07:00'}})).isError);
+  assert.deepEqual(writes.at(-1).body,{phase:'POST',openAt:'2026-12-16T17:00:00+07:00',closeAt:'2026-12-31T16:59:00Z'},'an unmentioned closing time is kept');
  }finally{await c.close();}
 });
 test('revoked connection no longer initializes MCP; foreign Origin is refused',async()=>{
@@ -92,21 +132,24 @@ test('management requires login and CSRF, and revokes only the signed-in lecture
  assert.equal((await fetch(base+'/connections',{method:'POST',headers:{Origin:base,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf,username:'gv1',password:'demo-password',action:'revoke-all'})})).status,403);
  const result=await fetch(base+'/connections',{method:'POST',headers:{Origin:base,Cookie:cookie,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf,username:'gv1',password:'demo-password',action:'revoke-all'})});assert.equal(result.status,200);assert.match(await result.text(),/Đã thu hồi/);await assert.rejects(provider.verifyAccessToken(token));
 });
-test('malformed quiz batch does not reach BE',async()=>{
- const c=await connect(await access());try{const initial=writes.length;const r=await c.callTool({name:'create_questions',arguments:{requestKey:'invalid-quiz',lessonId:'draft',questions:[{text:'Q',options:['A'],correct:0,explanation:'A'}]}});assert.equal(r.isError,true);assert.equal(writes.length,initial);}finally{await c.close();}
+test('malformed question batch does not reach BE',async()=>{
+ const c=await connect(await access());try{const initial=writes.length;
+  assert.equal((await c.callTool({name:'create_questions',arguments:{requestKey:'invalid-choice',lessonId:'draft',phase:'PRE',questions:[{type:'choice',text:'Q',options:['A'],correct:0,points:1}]}})).isError,true);
+  assert.equal((await c.callTool({name:'create_questions',arguments:{requestKey:'invalid-blank',lessonId:'draft',phase:'PRE',questions:[{type:'blank',text:'Chỉ một ___',answers:[['a'],['b']],points:1}]}})).isError,true);
+  assert.equal(writes.length,initial);}finally{await c.close();}
 });
 test('ChatGPT, Claude and Gemini origins can discover tools with a valid token',async()=>{
  const token=await access();
  for(const origin of ['https://chatgpt.com','https://claude.ai','https://gemini.google.com']){
  const c=new Client({name:'origin-check',version:'1'});
- try{await c.connect(new StreamableHTTPClientTransport(new URL(base+'/mcp'),{requestInit:{headers:{Authorization:`Bearer ${token}`,Origin:origin}}}));assert.equal((await c.listTools()).tools.length,9);}finally{await c.close();}
+ try{await c.connect(new StreamableHTTPClientTransport(new URL(base+'/mcp'),{requestInit:{headers:{Authorization:`Bearer ${token}`,Origin:origin}}}));assert.equal((await c.listTools()).tools.length,11);}finally{await c.close();}
  }
  assert.equal((await post('/mcp',{}, {Origin:'https://chatgpt.com'})).status,401);
 });
 test('advertised schema regexes compile in non-JavaScript validators',async()=>{
  const c=await connect(await access());try{const {tools}=await c.listTools();
  const {spawnSync}=await import('node:child_process');
- const result=spawnSync('python3',['-c',`import json,re,sys
+ const result=spawnSync(process.platform==='win32'?'python':'python3',['-c',`import json,re,sys
 def walk(v):
  if isinstance(v,dict):
   if 'pattern' in v: re.compile(v['pattern'])
@@ -115,37 +158,35 @@ def walk(v):
   for x in v: walk(x)
 walk(json.load(sys.stdin))`],{input:JSON.stringify(tools),encoding:'utf8'});
  assert.equal(result.status,0,result.stderr);
- assert.equal((await c.callTool({name:'list_lessons',arguments:{classId:'class1,teacherId:other'}})).isError,true);
+ assert.equal((await c.callTool({name:'list_lessons',arguments:{courseId:'course1,lecturerId:other'}})).isError,true);
  }finally{await c.close();}
 });
-test('publishing needs its own scope, explicit confirmation, and uses BE publication command only',async()=>{
+test('publishing needs its own scope and explicit confirmation',async()=>{
  const args={lessonId:'draft',requestKey:'publish-intent',confirmed:true};
  const draftClient=await connect(await access());
- try{assert.equal((await draftClient.callTool({name:'publish_lesson',arguments:args})).isError,true);}finally{await draftClient.close();}
+ try{const r=await draftClient.callTool({name:'publish_lesson',arguments:args});assert.equal(r.isError,true);assert.match(r._meta['mcp/www_authenticate'][0],/insufficient_scope/);}finally{await draftClient.close();}
  const c=await connect(await access(['lms:read','lms:publish']));
  try{
   const initial=writes.length;
   assert.equal((await c.callTool({name:'publish_lesson',arguments:{...args,confirmed:false}})).isError,true);assert.equal(writes.length,initial);
-  const result=await c.callTool({name:'publish_lesson',arguments:args});assert.ok(!result.isError);assert.equal(writes.length,initial+1);assert.deepEqual(writes.at(-1).body,{published:true});assert.equal(writes.at(-1).method,'PUT');
+  assert.ok(!(await c.callTool({name:'publish_lesson',arguments:args})).isError);assert.equal(writes.length,initial+1);assert.equal(writes.at(-1).method,'POST');
   await c.callTool({name:'publish_lesson',arguments:args});assert.equal(writes.length,initial+1);
   assert.equal((await c.callTool({name:'publish_lesson',arguments:{...args,lessonId:'foreign',requestKey:'publish-foreign'}})).isError,true);
-  assert.equal((await c.callTool({name:'publish_lesson',arguments:{...args,lessonId:'pending',requestKey:'publish-pending'}})).isError,true);
-  const exam=await c.callTool({name:'publish_assignment',arguments:{assignmentId:'exam-draft',requestKey:'publish-exam',confirmed:true}});assert.ok(!exam.isError);assert.deepEqual(writes.at(-1).body,{published:true});
  }finally{await c.close();}
 });
-test('student data needs its own scope; roster hides grades, other lecturers classes are denied',async()=>{
+test('student data needs its own scope; roster hides grades, other lecturers courses are denied',async()=>{
  const noScope=await connect(await access(['lms:read','lms:draft']));
- try{for(const name of ['list_class_students','get_class_grades']){const r=await noScope.callTool({name,arguments:{classId:'class1'}});assert.equal(r.isError,true);assert.match(r._meta['mcp/www_authenticate'][0],/insufficient_scope/);assert.ok(!JSON.stringify(r).includes('Nguyen Van A'));}}finally{await noScope.close();}
+ try{for(const name of ['list_course_students','get_course_grades']){const r=await noScope.callTool({name,arguments:{courseId:'course1'}});assert.equal(r.isError,true);assert.match(r._meta['mcp/www_authenticate'][0],/insufficient_scope/);assert.ok(!JSON.stringify(r).includes('Nguyen Van A'));}}finally{await noScope.close();}
  const c=await connect(await access(['lms:read','lms:students']));
  try{
-  const {tools}=await c.listTools();for(const name of ['list_class_students','get_class_grades']){const t=tools.find(x=>x.name===name);assert.deepEqual(t._meta.securitySchemes,[{type:'oauth2',scopes:['lms:students']}]);assert.equal(t.annotations.readOnlyHint,true);}
+  const {tools}=await c.listTools();for(const name of ['list_course_students','get_course_grades']){const t=tools.find(x=>x.name===name);assert.deepEqual(t._meta.securitySchemes,[{type:'oauth2',scopes:['lms:students']}]);assert.equal(t.annotations.readOnlyHint,true);}
   const initial=writes.length;
-  const roster=await c.callTool({name:'list_class_students',arguments:{classId:'class1'}});assert.ok(!roster.isError);
-  const students=roster.structuredContent.result.students;assert.deepEqual(students.map(s=>s.id),['SV001','SV002']);assert.equal(students[0].name,'Nguyen Van A');assert.equal(students[0].email,'sv001@example.edu');assert.ok(!JSON.stringify(roster).includes('8.5'));
-  const grades=await c.callTool({name:'get_class_grades',arguments:{classId:'class1'}});assert.ok(!grades.isError);
-  const rows=grades.structuredContent.result.students;assert.equal(rows[0].grades[0].score,8.5);assert.equal(rows[1].grades[0].score,undefined);assert.ok(!JSON.stringify(grades).includes('BE-JWT'));
-  assert.equal((await c.callTool({name:'get_class_grades',arguments:{classId:'foreign'}})).isError,true);
-  assert.equal((await c.callTool({name:'get_class_grades',arguments:{classId:'class1,teacherId:other'}})).isError,true);
+  const roster=await c.callTool({name:'list_course_students',arguments:{courseId:'course1'}});assert.ok(!roster.isError);
+  const students=roster.structuredContent.result.students;assert.deepEqual(students.map(s=>s.id),['SV001','SV002']);assert.deepEqual(students[0],{id:'SV001',name:'Nguyen Van A',email:'sv001@example.edu'});assert.ok(!JSON.stringify(roster).includes('8.5'));
+  const grades=await c.callTool({name:'get_course_grades',arguments:{courseId:'course1'}});assert.ok(!grades.isError);
+  const rows=grades.structuredContent.result.rows;assert.equal(rows[0].scores[0],8.5);assert.equal(rows[1].scores[0],null);assert.ok(!JSON.stringify(grades).includes('BE-JWT'));
+  assert.equal((await c.callTool({name:'get_course_grades',arguments:{courseId:'foreign'}})).isError,true);
+  assert.equal((await c.callTool({name:'get_course_grades',arguments:{courseId:'course1,lecturerId:other'}})).isError,true);
   assert.equal(writes.length,initial);
  }finally{await c.close();}
 });

@@ -5,11 +5,13 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import vn.edu.vju.lms.entity.ExamQuestion;
+import vn.edu.vju.lms.entity.GradeItem;
 
-/** JSON-in-TEXT columns, the same way the Django models used JSONField (and portable to H2). */
+/** JSON columns for small collections that are always read and written together with their row. */
 public final class JsonConverters {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -17,77 +19,74 @@ public final class JsonConverters {
     private JsonConverters() {
     }
 
-    private abstract static class Base<T> implements AttributeConverter<T, String> {
+    static <T> String write(T value) {
+        try {
+            return value == null ? null : MAPPER.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Không ghi được dữ liệu JSON", e);
+        }
+    }
 
-        private final TypeReference<T> type;
+    static <T> T read(String json, TypeReference<T> type, T empty) {
+        if (json == null || json.isBlank()) {
+            return empty;
+        }
+        try {
+            return MAPPER.readValue(json, type);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Không đọc được dữ liệu JSON", e);
+        }
+    }
 
-        Base(TypeReference<T> type) {
-            this.type = type;
+    @Converter
+    public static class StringListConverter implements AttributeConverter<List<String>, String> {
+        @Override
+        public String convertToDatabaseColumn(List<String> value) {
+            return write(value);
         }
 
         @Override
-        public String convertToDatabaseColumn(T value) {
-            try {
-                return value == null ? null : MAPPER.writeValueAsString(value);
-            } catch (JsonProcessingException e) {
-                throw new IllegalArgumentException("Không ghi được JSON", e);
-            }
+        public List<String> convertToEntityAttribute(String json) {
+            return read(json, new TypeReference<List<String>>() { }, new ArrayList<>());
+        }
+    }
+
+    @Converter
+    public static class NestedStringListConverter implements AttributeConverter<List<List<String>>, String> {
+        @Override
+        public String convertToDatabaseColumn(List<List<String>> value) {
+            return write(value);
         }
 
         @Override
-        public T convertToEntityAttribute(String json) {
-            try {
-                return json == null ? null : MAPPER.readValue(json, type);
-            } catch (JsonProcessingException e) {
-                throw new IllegalArgumentException("Không đọc được JSON", e);
-            }
+        public List<List<String>> convertToEntityAttribute(String json) {
+            return read(json, new TypeReference<List<List<String>>>() { }, new ArrayList<>());
         }
     }
 
     @Converter
-    public static class StringList extends Base<List<String>> {
-        public StringList() {
-            super(new TypeReference<>() { });
+    public static class AnswerMapConverter implements AttributeConverter<Map<String, List<String>>, String> {
+        @Override
+        public String convertToDatabaseColumn(Map<String, List<String>> value) {
+            return write(value);
+        }
+
+        @Override
+        public Map<String, List<String>> convertToEntityAttribute(String json) {
+            return read(json, new TypeReference<Map<String, List<String>>>() { }, new LinkedHashMap<>());
         }
     }
 
     @Converter
-    public static class IntegerList extends Base<List<Integer>> {
-        public IntegerList() {
-            super(new TypeReference<>() { });
+    public static class GradeMapConverter implements AttributeConverter<Map<String, GradeItem>, String> {
+        @Override
+        public String convertToDatabaseColumn(Map<String, GradeItem> value) {
+            return write(value);
         }
-    }
 
-    @Converter
-    public static class DoubleList extends Base<List<Double>> {
-        public DoubleList() {
-            super(new TypeReference<>() { });
-        }
-    }
-
-    @Converter
-    public static class ExamQuestionList extends Base<List<ExamQuestion>> {
-        public ExamQuestionList() {
-            super(new TypeReference<>() { });
-        }
-    }
-
-    @Converter
-    public static class PracticeAttemptList extends Base<List<vn.edu.vju.lms.entity.PracticeAttempt>> {
-        public PracticeAttemptList() { super(new TypeReference<>() { }); }
-    }
-
-    @Converter
-    public static class IntegerMap extends Base<Map<String, Integer>> {
-        public IntegerMap() {
-            super(new TypeReference<>() { });
-        }
-    }
-
-    @Converter
-    public static class ObjectMap extends Base<Map<String, Object>> {
-        public ObjectMap() {
-            super(new TypeReference<>() { });
+        @Override
+        public Map<String, GradeItem> convertToEntityAttribute(String json) {
+            return read(json, new TypeReference<Map<String, GradeItem>>() { }, new LinkedHashMap<>());
         }
     }
 }
