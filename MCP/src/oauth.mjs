@@ -1,6 +1,6 @@
 import {randomBytes, createHash, createHmac, timingSafeEqual} from 'node:crypto';
 import {InvalidGrantError, InvalidTokenError, InvalidScopeError, InvalidTargetError, InvalidClientMetadataError, InvalidRequestError, ServerError} from '@modelcontextprotocol/sdk/server/auth/errors.js';
-export const SCOPES = {'lms:read':'Đọc các lớp và nội dung bạn phụ trách', 'lms:draft':'Tạo bài giảng, câu hỏi và bài tập nháp', 'lms:publish':'Công bố bài giảng và bài tập khi bạn yêu cầu', 'lms:students':'Xem mã số, tên, email và điểm của sinh viên trong lớp bạn phụ trách (dữ liệu cá nhân)'};
+export const SCOPES = {'lms:read':'Đọc các khóa học, bài học và câu hỏi bạn phụ trách', 'lms:draft':'Tạo bài học nháp, câu hỏi, lịch bài tập và phiên Hỏi trên lớp', 'lms:publish':'Công bố bài học và áp dụng thay đổi của bài đã công bố khi bạn yêu cầu', 'lms:students':'Xem mã số, tên, email và điểm của sinh viên trong khóa học bạn phụ trách (dữ liệu cá nhân)'};
 const ACCESS_SECONDS = 1800;
 const random = () => randomBytes(32).toString('base64url');
 const digest = value => createHash('sha256').update(value).digest('hex');

@@ -17,22 +17,23 @@ public class AgentGrantDaoImpl extends HibernateGenericDao<String, AgentGrant> i
     }
 
     @Override
-    public Optional<AgentGrant> findByRefreshHashForUpdate(String refreshHash) {
-        entityManager.flush();
-        return entityManager.createQuery("SELECT g FROM AgentGrant g WHERE g.refreshHash = :h OR g.prevRefreshHash = :h",
-                        AgentGrant.class)
-                .setParameter("h", refreshHash).setMaxResults(1).setLockMode(LockModeType.PESSIMISTIC_WRITE)
-                .getResultList().stream().findFirst();
-    }
-
-    @Override
     public List<AgentGrant> findByUser(String userId) {
-        return list("SELECT g FROM AgentGrant g WHERE g.userId = :userId ORDER BY g.createdAt, g.id", Map.of("userId", userId));
+        return list("SELECT g FROM AgentGrant g WHERE g.userId = :userId ORDER BY g.createdAt", Map.of("userId", userId));
     }
 
     @Override
-    public int deleteExpired(long epochSeconds) {
-        return entityManager.createQuery("DELETE FROM AgentGrant g WHERE g.expiresAt <= :t")
-                .setParameter("t", epochSeconds).executeUpdate();
+    public Optional<AgentGrant> findByRefreshHashForUpdate(String refreshHash) {
+        return entityManager.createQuery("SELECT g FROM AgentGrant g WHERE g.refreshHash = :hash OR g.prevRefreshHash = :hash",
+                        AgentGrant.class)
+                .setParameter("hash", refreshHash)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .setMaxResults(1)
+                .getResultStream().findFirst();
+    }
+
+    @Override
+    public int deleteExpired(long now) {
+        return entityManager.createQuery("DELETE FROM AgentGrant g WHERE g.expiresAt <= :now")
+                .setParameter("now", now).executeUpdate();
     }
 }

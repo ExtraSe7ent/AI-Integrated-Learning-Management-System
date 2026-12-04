@@ -23,3 +23,8 @@ blob-report/
 *.swo
 *~
 *.bak
+
+# Backend build output and local runtime data (H2 database, uploaded slides)
+BE/target/
+BE/data/
+BE/private_media/

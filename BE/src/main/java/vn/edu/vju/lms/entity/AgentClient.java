@@ -7,7 +7,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
-/** An AI application registered itself with the MCP service (OAuth dynamic client registration). */
+/** An AI application that registered itself with the MCP service (OAuth dynamic client registration). */
 @Entity
 @Table(name = "agent_clients")
 @Getter
@@ -22,6 +22,7 @@ public class AgentClient {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String metadata;
 
+    /** Epoch seconds. */
     @Column(name = "created_at", nullable = false)
     private long createdAt;
 }

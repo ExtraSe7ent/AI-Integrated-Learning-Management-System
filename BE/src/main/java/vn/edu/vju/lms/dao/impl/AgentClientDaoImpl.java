@@ -13,8 +13,9 @@ public class AgentClientDaoImpl extends HibernateGenericDao<String, AgentClient>
     }
 
     @Override
-    public int deleteUnusedCreatedBefore(long epochSeconds) {
-        return entityManager.createQuery("DELETE FROM AgentClient c WHERE c.createdAt < :t AND NOT EXISTS "
-                + "(SELECT 1 FROM AgentGrant g WHERE g.clientId = c.id)").setParameter("t", epochSeconds).executeUpdate();
+    public int deleteUnusedCreatedBefore(long cutoff) {
+        return entityManager.createQuery("DELETE FROM AgentClient c WHERE c.createdAt < :cutoff"
+                        + " AND NOT EXISTS (SELECT g.id FROM AgentGrant g WHERE g.clientId = c.id)")
+                .setParameter("cutoff", cutoff).executeUpdate();
     }
 }

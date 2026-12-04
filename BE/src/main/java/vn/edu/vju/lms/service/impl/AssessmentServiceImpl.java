@@ -1,326 +1,349 @@
 package vn.edu.vju.lms.service.impl;
 
-import vn.edu.vju.lms.service.ExamOrder;
-
+import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
-import vn.edu.vju.lms.ai.EssayGrader;
 import vn.edu.vju.lms.common.exception.BusinessRuleException;
 import vn.edu.vju.lms.common.exception.ForbiddenOperationException;
 import vn.edu.vju.lms.common.exception.ResourceNotFoundException;
-import vn.edu.vju.lms.config.LmsProperties;
 import vn.edu.vju.lms.dao.IAppealDao;
-import vn.edu.vju.lms.dao.IAssessmentDao;
-import vn.edu.vju.lms.dao.IAssignmentDao;
-import vn.edu.vju.lms.dao.IUserAccountDao;
-import vn.edu.vju.lms.entity.Assessment;
-import vn.edu.vju.lms.entity.Assignment;
-import vn.edu.vju.lms.entity.ExamQuestion;
-import vn.edu.vju.lms.entity.UserAccount;
-import vn.edu.vju.lms.security.Role;
+import vn.edu.vju.lms.dao.IAttemptDao;
+import vn.edu.vju.lms.entity.Appeal;
+import vn.edu.vju.lms.entity.Attempt;
+import vn.edu.vju.lms.entity.Course;
+import vn.edu.vju.lms.entity.GradeItem;
+import vn.edu.vju.lms.entity.Lesson;
+import vn.edu.vju.lms.entity.Question;
+import vn.edu.vju.lms.security.AccessPolicy;
 import vn.edu.vju.lms.security.UserPrincipal;
 import vn.edu.vju.lms.service.AssessmentGrader;
 import vn.edu.vju.lms.service.AssessmentService;
-import vn.edu.vju.lms.wrapper.AssessmentWrapper;
+import vn.edu.vju.lms.service.LearningMetrics;
+import vn.edu.vju.lms.service.NotificationService;
+import vn.edu.vju.lms.wrapper.AssessmentWrappers.AttemptSummary;
+import vn.edu.vju.lms.wrapper.AssessmentWrappers.AttemptView;
+import vn.edu.vju.lms.wrapper.AssessmentWrappers.PostClassView;
+import vn.edu.vju.lms.wrapper.AssessmentWrappers.PreClassView;
+import vn.edu.vju.lms.wrapper.AssessmentWrappers.QuestionReview;
+import vn.edu.vju.lms.wrapper.AssessmentWrappers.StudentQuestion;
 
 @Service
 public class AssessmentServiceImpl implements AssessmentService {
 
-    private static final String WAIT_FOR_APPEAL = "Chờ xử lý phúc khảo trước khi làm lại bài tập.";
+    private static final Logger log = LoggerFactory.getLogger(AssessmentServiceImpl.class);
+    /** Answers that reach the server a few seconds after the clock hit zero still count (network delay). */
+    private static final Duration GRACE = Duration.ofSeconds(5);
 
-    private final vn.edu.vju.lms.service.AssignmentPolicy policy;
-    private final IAssessmentDao assessmentDao;
-    private final IAssignmentDao assignmentDao;
+    private final IAttemptDao attemptDao;
     private final IAppealDao appealDao;
-    private final IUserAccountDao userDao;
-    private final EssayGrader essayGrader;
-    private final ZoneId zone;
+    private final AccessPolicy access;
+    private final LearningMetrics metrics;
+    private final AssessmentGrader grader;
+    private final NotificationService notifications;
 
-    public AssessmentServiceImpl(IAssessmentDao assessmentDao, IAssignmentDao assignmentDao, IAppealDao appealDao,
-            IUserAccountDao userDao, EssayGrader essayGrader, LmsProperties properties, vn.edu.vju.lms.service.AssignmentPolicy policy) {
-        this.policy = policy;
-        this.assessmentDao = assessmentDao;
-        this.assignmentDao = assignmentDao;
+    public AssessmentServiceImpl(IAttemptDao attemptDao, IAppealDao appealDao, AccessPolicy access,
+            LearningMetrics metrics, AssessmentGrader grader, NotificationService notifications) {
+        this.attemptDao = attemptDao;
         this.appealDao = appealDao;
-        this.userDao = userDao;
-        this.essayGrader = essayGrader;
-        this.zone = ZoneId.of(properties.getTimeZone());
+        this.access = access;
+        this.metrics = metrics;
+        this.grader = grader;
+        this.notifications = notifications;
+    }
+
+    // ---------------------------------------------------------------- Trước lớp
+
+    @Override
+    @Transactional
+    public PreClassView preClass(String lessonId) {
+        Lesson lesson = access.lessonForStudent(lessonId);
+        metrics.touch(lesson, me());
+        return preView(lesson);
     }
 
     @Override
     @Transactional
-    public Map<String, AssessmentWrapper> visibleToCurrentUser() {
-        UserPrincipal user = UserPrincipal.current();
-        assignmentDao.findAll().stream().filter(policy::canRead).sorted(java.util.Comparator.comparing(Assignment::getId))
-            .forEach(a -> policy.refresh(requireAssignment(a.getId())));
-        List<Assessment> records = user.isStudent() ? assessmentDao.findByStudent(user.id()) : assessmentDao.findSubmitted();
-        Map<String, AssessmentWrapper> result = new LinkedHashMap<>();
-        records.forEach(record -> {
-            assignmentDao.findById(record.getAssignmentId()).filter(policy::canRead).ifPresent(assignment -> {
-                finalizeExpired(record, assignment);
-                result.put(record.getAssignmentId(), toWrapper(record));
-            });
-        });
+    public PreClassView savePre(String lessonId, Map<String, List<String>> answers) {
+        Lesson lesson = access.lessonForStudent(lessonId);
+        Attempt attempt = editablePre(lesson);
+        attempt.setAnswers(clean(answers, metrics.liveQuestions(lessonId, LearningMetrics.PRE)));
+        return preView(lesson);
+    }
+
+    @Override
+    @Transactional
+    public PreClassView submitPre(String lessonId) {
+        Lesson lesson = access.lessonForStudent(lessonId);
+        Attempt attempt = editablePre(lesson);
+        grader.gradeAttempt(attempt, metrics.liveQuestions(lessonId, LearningMetrics.PRE));
+        attempt.setSubmittedAt(Instant.now());
+        log.info("Pre-class work of lesson {} submitted by {}", lessonId, me());
+        return preView(lesson);
+    }
+
+    private String preLock(Lesson lesson, boolean submitted) {
+        Instant now = Instant.now();
+        if (!metrics.hasSlide(lesson)) {
+            return "Mở khi có slide";
+        }
+        if (lesson.getPreOpenAt() != null && now.isBefore(lesson.getPreOpenAt())) {
+            return "Mở lúc " + metrics.dateTime(lesson.getPreOpenAt());
+        }
+        if (!submitted && lesson.getPreCloseAt() != null && now.isAfter(lesson.getPreCloseAt())) {
+            return "Đã hết hạn nộp bài.";
+        }
+        return null;
+    }
+
+    private Attempt editablePre(Lesson lesson) {
+        Attempt attempt = metrics.attempts(lesson.getId(), me(), LearningMetrics.PRE).stream().findFirst()
+                .orElse(null);
+        if (attempt != null && attempt.getSubmittedAt() != null) {
+            throw new BusinessRuleException("Bài tập trước lớp đã nộp.");
+        }
+        String lock = preLock(lesson, false);
+        if (lock != null) {
+            throw new BusinessRuleException(lock);
+        }
+        if (metrics.liveQuestions(lesson.getId(), LearningMetrics.PRE).isEmpty()) {
+            throw new BusinessRuleException("Bài học chưa có câu hỏi trước giờ học.");
+        }
+        return attempt != null ? attempt : attemptDao.persist(newAttempt(lesson, LearningMetrics.PRE, 1, null));
+    }
+
+    private PreClassView preView(Lesson lesson) {
+        Attempt attempt = metrics.attempts(lesson.getId(), me(), LearningMetrics.PRE).stream().findFirst().orElse(null);
+        boolean submitted = attempt != null && attempt.getSubmittedAt() != null;
+        String lock = preLock(lesson, submitted);
+        List<Question> questions = metrics.liveQuestions(lesson.getId(), LearningMetrics.PRE);
+        return new PreClassView(lesson.getId(), lesson.getTitle(), lesson.getPreOpenAt(), lesson.getPreCloseAt(),
+                lock == null && !submitted, lock, submitted, attempt == null ? null : attempt.getSubmittedAt(),
+                lock != null && !submitted ? List.of() : studentQuestions(questions),
+                attempt == null ? Map.of() : attempt.getAnswers(),
+                submitted ? attempt.getScore() : null, submitted ? attempt.getMaxScore() : null);
+    }
+
+    // ---------------------------------------------------------------- Sau lớp
+
+    @Override
+    @Transactional
+    public PostClassView postClass(String lessonId) {
+        Lesson lesson = access.lessonForStudent(lessonId);
+        metrics.touch(lesson, me());
+        List<Attempt> attempts = metrics.attempts(lessonId, me(), LearningMetrics.POST);
+        attempts.forEach(this::closeIfExpired);
+        List<Question> questions = metrics.liveQuestions(lessonId, LearningMetrics.POST);
+        Instant now = Instant.now();
+        boolean open = metrics.postOpen(lesson, now);
+        boolean closed = metrics.postClosed(lesson, now);
+        String lock = questions.isEmpty() ? "Bài học chưa có bài tập sau giờ học."
+                : !open ? "Mở sau buổi học · " + metrics.durationOf(lesson) + " phút"
+                : closed ? "Bài tập đã đóng lúc " + metrics.dateTime(lesson.getPostCloseAt()) + "." : null;
+        AttemptSummary inProgress = attempts.stream().filter(a -> a.getSubmittedAt() == null).findFirst()
+                .map(this::summary).orElse(null);
+        return new PostClassView(lessonId, lesson.getTitle(),
+                StringUtils.hasText(lesson.getPostTitle()) ? lesson.getPostTitle() : "Bài tập sau lớp",
+                metrics.durationOf(lesson), questions.size(), questions.stream().mapToDouble(Question::getPoints).sum(),
+                lesson.getPostOpenAt(), lesson.getPostCloseAt(), open && !closed, closed, lock, inProgress,
+                attempts.stream().filter(a -> a.getSubmittedAt() != null).map(this::summary).toList());
+    }
+
+    @Override
+    @Transactional
+    public AttemptView startPost(String lessonId) {
+        Lesson lesson = access.lessonForStudent(lessonId);
+        List<Attempt> attempts = metrics.attempts(lessonId, me(), LearningMetrics.POST);
+        attempts.forEach(this::closeIfExpired);
+        var running = attempts.stream().filter(a -> a.getSubmittedAt() == null).findFirst();
+        if (running.isPresent()) {
+            return view(running.get());
+        }
+        Instant now = Instant.now();
+        if (metrics.liveQuestions(lessonId, LearningMetrics.POST).isEmpty()) {
+            throw new BusinessRuleException("Bài học chưa có bài tập sau giờ học.");
+        }
+        if (!metrics.postOpen(lesson, now)) {
+            throw new BusinessRuleException("Bài tập chưa mở. Bài tập mở sau buổi học.");
+        }
+        if (metrics.postClosed(lesson, now)) {
+            throw new BusinessRuleException("Bài tập đã hết hạn.");
+        }
+        Attempt attempt = newAttempt(lesson, LearningMetrics.POST, attempts.size() + 1,
+                now.plus(Duration.ofMinutes(metrics.durationOf(lesson))));
+        attemptDao.persist(attempt);
+        log.info("Attempt {} of lesson {} started by {}", attempt.getNumber(), lessonId, me());
+        return view(attempt);
+    }
+
+    @Override
+    @Transactional
+    public AttemptView attempt(String attemptId) {
+        Attempt attempt = readable(attemptId);
+        closeIfExpired(attempt);
+        return view(attempt);
+    }
+
+    @Override
+    @Transactional
+    public AttemptView saveAnswers(String attemptId, Map<String, List<String>> answers) {
+        Attempt attempt = own(attemptId);
+        if (attempt.getSubmittedAt() != null) {
+            throw new BusinessRuleException("Bài đã nộp, không sửa được bài ở lượt này.");
+        }
+        if (!closeIfExpired(attempt)) {
+            attempt.setAnswers(clean(answers, metrics.liveQuestions(attempt.getLessonId(), attempt.getPhase())));
+        }
+        return view(attempt);
+    }
+
+    @Override
+    @Transactional
+    public AttemptView submit(String attemptId) {
+        Attempt attempt = own(attemptId);
+        if (attempt.getSubmittedAt() != null) {
+            throw new BusinessRuleException("Bài đã nộp, không sửa được bài ở lượt này.");
+        }
+        finish(attempt, false);
+        return view(attempt);
+    }
+
+    /** "Hết giờ tự nộp; câu chưa trả lời tính 0 điểm" — applied whenever the attempt is touched after its deadline. */
+    private boolean closeIfExpired(Attempt attempt) {
+        if (attempt.getSubmittedAt() == null && attempt.getDeadlineAt() != null
+                && Instant.now().isAfter(attempt.getDeadlineAt().plus(GRACE))) {
+            finish(attempt, true);
+            return true;
+        }
+        return false;
+    }
+
+    private void finish(Attempt attempt, boolean auto) {
+        grader.gradeAttempt(attempt, metrics.liveQuestions(attempt.getLessonId(), attempt.getPhase()));
+        Instant now = Instant.now();
+        attempt.setSubmittedAt(auto && attempt.getDeadlineAt() != null && attempt.getDeadlineAt().isBefore(now)
+                ? attempt.getDeadlineAt() : now);
+        attempt.setAutoSubmitted(auto);
+        if (LearningMetrics.POST.equals(attempt.getPhase()) && attempt.getNumber() == 1) {
+            Course course = access.course(attempt.getCourseId());
+            notifications.notify(course.getLecturerId(), NotificationService.COURSE,
+                    "Có bài nộp mới trong khóa học " + course.getCode() + ".", "/giang-vien/theo-doi?khoa=" + course.getId());
+        }
+        log.info("Attempt {} of {} submitted{} with {}/{}", attempt.getNumber(), attempt.getStudentId(),
+                auto ? " automatically" : "", attempt.getScore(), attempt.getMaxScore());
+    }
+
+    // ---------------------------------------------------------------- Helpers
+
+    private Attempt newAttempt(Lesson lesson, String phase, int number, Instant deadline) {
+        Attempt attempt = new Attempt();
+        attempt.setId(UUID.randomUUID().toString());
+        attempt.setLessonId(lesson.getId());
+        attempt.setCourseId(lesson.getCourseId());
+        attempt.setStudentId(me());
+        attempt.setPhase(phase);
+        attempt.setNumber(number);
+        attempt.setStartedAt(Instant.now());
+        attempt.setDeadlineAt(deadline);
+        return attempt;
+    }
+
+    /** Keeps only answers to the lesson's questions; a choice must be one of the options. */
+    private static Map<String, List<String>> clean(Map<String, List<String>> answers, List<Question> questions) {
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        for (Question q : questions) {
+            List<String> value = answers.get(q.getId());
+            if (value == null) {
+                continue;
+            }
+            if ("MCQ".equals(q.getType())) {
+                if (!value.isEmpty() && value.get(0) != null && value.get(0).matches("\\d+")
+                        && Integer.parseInt(value.get(0)) < q.getOptions().size()) {
+                    result.put(q.getId(), List.of(value.get(0)));
+                }
+            } else {
+                result.put(q.getId(), value.stream().map(v -> v == null ? "" : v).limit(QuestionLimits.MAX_PARTS).toList());
+            }
+        }
         return result;
     }
 
-    @Override
-    @Transactional
-    public AssessmentWrapper save(String assignmentId, AssessmentWrapper wrapper) {
-        UserPrincipal user = UserPrincipal.current();
-        Assignment assignment = requireAssignment(assignmentId);
-        policy.requireRead(assignment);
-        if (user.isStudent()) {
-            Assessment saved=saveStudentWork(user.id(), assignment, wrapper);
-            policy.refresh(assignment);
-            return toWrapper(saved);
-        }
-        policy.refresh(assignment);
-        if (user.role() != Role.LECTURER && user.role() != Role.ADMIN) {
-            throw new ForbiddenOperationException("Bạn không có quyền chấm bài.");
-        }
-        policy.requireTeaching(assignment);
-        return toWrapper(grade(assignment, wrapper));
+    private static final class QuestionLimits {
+        static final int MAX_PARTS = 5;
     }
 
-    @Override
-    @Transactional
-    public List<AssessmentWrapper> submissions(String assignmentId) {
-        Assignment assignment = requireAssignment(assignmentId);
-        policy.requireTeaching(assignment);
-        policy.refresh(assignment);
-        List<Assessment> records = assessmentDao.findByAssignment(assignmentId);
-        records.forEach(record -> finalizeExpired(record, assignment));
-        return records.stream().filter(record -> record.getScore() != null).map(record -> {
-            AssessmentWrapper wrapper = toWrapper(record);
-            wrapper.setStudentName(userDao.findById(record.getStudentId()).map(UserAccount::getName).orElse(record.getStudentId()));
-            return wrapper;
-        }).toList();
+    private Attempt own(String attemptId) {
+        Attempt attempt = attemptDao.findById(attemptId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bài làm."));
+        if (!attempt.getStudentId().equals(me())) {
+            throw new ForbiddenOperationException("Bạn chỉ thao tác được trên bài làm của mình.");
+        }
+        access.lessonForStudent(attempt.getLessonId());
+        return attempt;
     }
 
-    /** Not transactional: a model call can take a minute and must not hold a database connection. */
-    @Override
-    public List<EssayGrader.Draft> essayDrafts(String assignmentId, String studentId) {
-        Assignment assignment = assignmentDao.findById(assignmentId).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bài tập."));
-        policy.requireTeaching(assignment);
-        List<String> answers = submission(studentId, assignmentId).getAnswers();
-        List<ExamQuestion> questions = AssessmentGrader.questionsOf(assignment);
-        List<EssayGrader.Draft> drafts = new ArrayList<>();
+    /** The student who owns it, or the lecturer/leader of the course (chi tiết bài làm khi phúc khảo). */
+    private Attempt readable(String attemptId) {
+        Attempt attempt = attemptDao.findById(attemptId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bài làm."));
+        if (!attempt.getStudentId().equals(me())) {
+            access.requireStaff(attempt.getCourseId());
+        }
+        return attempt;
+    }
+
+    static List<StudentQuestion> studentQuestions(List<Question> questions) {
+        List<StudentQuestion> result = new ArrayList<>();
         for (int i = 0; i < questions.size(); i++) {
-            if (questions.get(i).isEssay()) {
-                drafts.add(essayGrader.draft(i, questions.get(i), i < answers.size() ? answers.get(i) : ""));
+            Question q = questions.get(i);
+            result.add(new StudentQuestion(q.getId(), i + 1, q.getType(), q.getContent(), q.getOptions(),
+                    "FILL".equals(q.getType()) ? q.getBlanks().size() : 0, q.getPoints()));
+        }
+        return result;
+    }
+
+    private AttemptView view(Attempt attempt) {
+        List<Question> questions = metrics.liveQuestions(attempt.getLessonId(), attempt.getPhase());
+        boolean submitted = attempt.getSubmittedAt() != null;
+        List<QuestionReview> review = null;
+        if (submitted) {
+            review = new ArrayList<>();
+            for (int i = 0; i < questions.size(); i++) {
+                Question q = questions.get(i);
+                GradeItem item = attempt.getResults().get(q.getId());
+                review.add(new QuestionReview(q.getId(), i + 1, q.getType(), q.getContent(), q.getOptions(),
+                        attempt.getAnswers().getOrDefault(q.getId(), List.of()), AssessmentGrader.correctAnswer(q),
+                        item == null ? 0 : item.getPoints(), item == null ? q.getPoints() : item.getMax(),
+                        item == null ? AssessmentGrader.WRONG : item.getStatus(), q.getExplanation(),
+                        item == null ? null : item.getAiComment()));
             }
         }
-        return drafts;
+        return new AttemptView(attempt.getId(), attempt.getLessonId(), attempt.getPhase(), attempt.getNumber(),
+                attempt.getNumber() == 1, attempt.getStartedAt(), attempt.getDeadlineAt(), attempt.getSubmittedAt(),
+                studentQuestions(questions), attempt.getAnswers(), submitted ? attempt.getScore() : null,
+                submitted ? attempt.getMaxScore() : null, review);
     }
 
-    @Override
-    @Transactional
-    public void regrade(String studentId, String assignmentId, int questionIndex, double points) {
-        Assignment assignment = requireAssignment(assignmentId);
-        policy.requireTeaching(assignment);
-        Assessment record = submission(studentId, assignmentId);
-        List<Double> updated = new ArrayList<>(record.getQuestionPoints());
-        if (questionIndex < 0 || questionIndex >= updated.size()) {
-            throw new BusinessRuleException("Điểm câu không hợp lệ.");
-        }
-        updated.set(questionIndex, points);
-        record.setQuestionPoints(validPoints(requireAssignment(assignmentId), updated));
-        record.setScore(AssessmentGrader.total(updated));
-        record.setApproved(true);
+    private AttemptSummary summary(Attempt attempt) {
+        List<Appeal> appeals = appealDao.findByAttempt(attempt.getId());
+        Appeal latest = appeals.isEmpty() ? null : appeals.get(appeals.size() - 1);
+        Double previous = appeals.stream().filter(a -> "RESPONDED".equals(a.getStatus()) && a.getOldTotal() != null
+                && !a.getOldTotal().equals(a.getNewTotal())).map(Appeal::getOldTotal).findFirst().orElse(null);
+        return new AttemptSummary(attempt.getId(), attempt.getNumber(), attempt.getNumber() == 1, attempt.getStartedAt(),
+                attempt.getSubmittedAt(), attempt.getScore(), attempt.getMaxScore(), previous,
+                latest == null ? null : latest.getStatus(), latest == null ? null : latest.getId());
     }
 
-    private Assignment requireAssignment(String assignmentId) {
-        return assignmentDao.findForUpdate(assignmentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bài tập."));
-    }
-
-    private Assessment submission(String studentId, String assignmentId) {
-        return assessmentDao.find(studentId, assignmentId).filter(record -> record.getScore() != null)
-                .orElseThrow(() -> new ResourceNotFoundException("Chưa có bài nộp để chấm."));
-    }
-
-    private Assessment saveStudentWork(String studentId, Assignment assignment, AssessmentWrapper wrapper) {
-        Assessment record = assessmentDao.find(studentId, assignment.getId()).orElseGet(() -> create(studentId, assignment.getId()));
-        if (record.getScore()==null && hasPendingAppeal(studentId, assignment.getId())) {
-            throw new BusinessRuleException(WAIT_FOR_APPEAL);
-        }
-        if (finalizeExpired(record, assignment)) {
-            return record;
-        }
-        if (wrapper.getDraft() != null) {
-            if(record.getScore()!=null && !Boolean.TRUE.equals(assignment.getAnswersReleased())) throw new BusinessRuleException("Chờ công bố đáp án để luyện tập. Lượt tính điểm đã hoàn tất.");
-            saveDraft(record, assignment, wrapper.getDraft());
-        } else if (wrapper.getResult() != null && record.getDraftDeadline() != null) {
-            submit(record, assignment, wrapper.getResult().getAnswers());
-        }
-        return record;
-    }
-
-    private void saveDraft(Assessment record, Assignment assignment, AssessmentWrapper.Draft draft) {
-        if (record.getDraftDeadline() == null) {
-            long now = Instant.now().toEpochMilli();
-            long closes = epochMillis(assignment.getCloses());
-            boolean practice=record.getScore()!=null && Boolean.TRUE.equals(assignment.getAnswersReleased());
-            if (!practice && (!Boolean.TRUE.equals(assignment.getPublished()) || now < epochMillis(assignment.getOpens()) || now >= closes)) {
-                throw new BusinessRuleException("Bài tập chưa mở hoặc đã đóng.");
-            }
-            if (!practice && record.getScore()!=null) {
-                throw new BusinessRuleException("Đã hết lượt làm bài.");
-            }
-            record.setDraftDeadline(practice ? now + assignment.getMinutes()*60_000L : Math.min(now + assignment.getMinutes() * 60_000L, closes));
-        }
-        // The student answers in their own question order; work is stored in the assignment's order.
-        record.setDraftAnswers(ExamOrder.toOriginal(draft.getAnswers(), ExamOrder.of(assignment, record.getStudentId())));
-    }
-
-    private void submit(Assessment record, Assignment assignment, List<String> answers) {
-        List<String> submitted = answers == null ? List.of()
-                : ExamOrder.toOriginal(answers, ExamOrder.of(assignment, record.getStudentId()));
-        finishSubmission(record, assignment, submitted);
-    }
-
-    private boolean finalizeExpired(Assessment record, Assignment assignment) {
-        if (record.getDraftDeadline() == null || Instant.now().toEpochMilli() < record.getDraftDeadline()) {
-            return false;
-        }
-        // Saved answers are already in the assignment's canonical order.
-        finishSubmission(record, assignment, record.getDraftAnswers() == null ? List.of() : record.getDraftAnswers());
-        return true;
-    }
-
-    private void finishSubmission(Assessment record, Assignment assignment, List<String> submitted) {
-        if(record.getScore()==null) {
-            policy.finishOfficial(record,assignment,submitted);
-            policy.refresh(assignment);
-            return;
-        }
-        if(!Boolean.TRUE.equals(assignment.getAnswersReleased())) throw new BusinessRuleException("Chưa công bố đáp án.");
-        var practice = new vn.edu.vju.lms.entity.PracticeAttempt();
-        practice.setAnswers(new ArrayList<>(submitted));
-        practice.setQuestionPoints(AssessmentGrader.grade(AssessmentGrader.questionsOf(assignment),submitted));
-        practice.setScore(AssessmentGrader.total(practice.getQuestionPoints()));
-        practice.setSubmitted(policy.timestamp());
-        var history=new ArrayList<>(record.getPracticeResults()==null?List.<vn.edu.vju.lms.entity.PracticeAttempt>of():record.getPracticeResults());
-        history.add(practice);record.setPracticeResults(history);
-        record.setDraftAnswers(null);record.setDraftDeadline(null);
-    }
-
-    private Assessment grade(Assignment assignment, AssessmentWrapper wrapper) {
-        String assignmentId = assignment.getId();
-        Assessment record = (StringUtils.hasText(wrapper.getStudentId())
-                ? assessmentDao.find(wrapper.getStudentId(), assignmentId)
-                : assessmentDao.findSubmitted().stream().filter(a -> assignmentId.equals(a.getAssignmentId())).findFirst())
-                .orElseThrow(() -> new ResourceNotFoundException("Chưa có bài nộp để chấm."));
-        AssessmentWrapper.Result result = wrapper.getResult();
-        if (result == null) {
-            return record;
-        }
-        if (result.getQuestionPoints() != null) {
-            record.setQuestionPoints(validPoints(assignment, result.getQuestionPoints()));
-            record.setScore(AssessmentGrader.total(record.getQuestionPoints()));
-        }
-        if (result.getApproved() != null) {
-            record.setApproved(result.getApproved());
-        }
-        if (result.getComment() != null) {
-            record.setComment(result.getComment());
-        }
-        return record;
-    }
-
-    private List<Double> validPoints(Assignment assignment, List<Double> points) {
-        List<ExamQuestion> questions = AssessmentGrader.questionsOf(assignment);
-        if (points.size() != questions.size()) {
-            throw new BusinessRuleException("Điểm câu không hợp lệ.");
-        }
-        for (int i = 0; i < points.size(); i++) {
-            Double value = points.get(i);
-            if (value == null || value < 0 || value > questions.get(i).getPoints()) {
-                throw new BusinessRuleException("Điểm câu không hợp lệ.");
-            }
-        }
-        return new ArrayList<>(points);
-    }
-
-    private boolean hasPendingAppeal(String studentId, String assignmentId) {
-        return appealDao.findAll().stream().anyMatch(appeal -> studentId.equals(appeal.getOwnerId())
-                && assignmentId.equals(appeal.getAssignmentId()) && "pending".equals(appeal.getStatus()));
-    }
-
-    private Assessment create(String studentId, String assignmentId) {
-        Assessment record = new Assessment();
-        record.setId(studentId + ":" + assignmentId);
-        record.setStudentId(studentId);
-        record.setAssignmentId(assignmentId);
-        return assessmentDao.persist(record);
-    }
-
-    private long epochMillis(String localDateTime) {
-        return LocalDateTime.parse(localDateTime).atZone(zone).toInstant().toEpochMilli();
-    }
-
-    private AssessmentWrapper toWrapper(Assessment record) {
-        AssessmentWrapper wrapper = canonicalWrapper(record);
-        var assignment=assignmentDao.findById(record.getAssignmentId()).orElse(null);
-        var practiceResults=new ArrayList<AssessmentWrapper.Result>();
-        for(var p:record.getPracticeResults()==null?List.<vn.edu.vju.lms.entity.PracticeAttempt>of():record.getPracticeResults()) {
-            var r=new AssessmentWrapper.Result();r.setAnswers(p.getAnswers());r.setQuestionPoints(p.getQuestionPoints());r.setScore(p.getScore());r.setSubmitted(p.getSubmitted());practiceResults.add(r);
-        }
-        wrapper.setPracticeResults(practiceResults);
-        if(wrapper.getDraft()!=null) wrapper.getDraft().setMode(record.getScore()==null?"official":"practice");
-        if(UserPrincipal.callerIsStudent() && (assignment==null || !Boolean.TRUE.equals(assignment.getAnswersReleased())) && wrapper.getResult()!=null) {
-            wrapper.getResult().setQuestionPoints(null);wrapper.getResult().setAiFeedback(null);wrapper.getResult().setComment(null);
-        }
-        if (!UserPrincipal.callerIsStudent()) {
-            return wrapper;
-        }
-        int[] order = assignmentDao.findById(record.getAssignmentId())
-                .map(a -> ExamOrder.of(a, record.getStudentId())).orElse(new int[0]);
-        if (wrapper.getDraft() != null) {
-            wrapper.getDraft().setAnswers(ExamOrder.toStudent(wrapper.getDraft().getAnswers(), order));
-        }
-        if (wrapper.getResult() != null) {
-            wrapper.getResult().setAnswers(ExamOrder.toStudent(wrapper.getResult().getAnswers(), order));
-            wrapper.getResult().setQuestionPoints(ExamOrder.toStudent(wrapper.getResult().getQuestionPoints(), order));
-            wrapper.getResult().setAiFeedback(ExamOrder.toStudent(wrapper.getResult().getAiFeedback(), order));
-        }
-        for(var r:wrapper.getPracticeResults()) {
-            r.setAnswers(ExamOrder.toStudent(r.getAnswers(),order));
-            r.setQuestionPoints(ExamOrder.toStudent(r.getQuestionPoints(),order));
-        }
-        return wrapper;
-    }
-
-    private AssessmentWrapper canonicalWrapper(Assessment record) {
-        AssessmentWrapper wrapper = new AssessmentWrapper();
-        wrapper.setStudentId(record.getStudentId());
-        wrapper.setAttempts(record.getAttempts());
-        if (record.getDraftDeadline() != null) {
-            AssessmentWrapper.Draft draft = new AssessmentWrapper.Draft();
-            draft.setAnswers(record.getDraftAnswers());
-            draft.setDeadline(record.getDraftDeadline());
-            wrapper.setDraft(draft);
-        }
-        if (record.getScore() != null) {
-            AssessmentWrapper.Result result = new AssessmentWrapper.Result();
-            result.setScore(record.getScore());
-            result.setQuestionPoints(record.getQuestionPoints());
-            result.setAnswers(record.getAnswers());
-            result.setSubmitted(record.getSubmitted());
-            result.setApproved(record.getApproved());
-            result.setComment(record.getComment());
-            result.setAiFeedback(record.getAiFeedback());
-            wrapper.setResult(result);
-        }
-        return wrapper;
+    private static String me() {
+        return UserPrincipal.current().id();
     }
 }

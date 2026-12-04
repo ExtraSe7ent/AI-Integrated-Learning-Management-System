@@ -1,180 +1,203 @@
 package vn.edu.vju.lms.service.impl;
 
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import vn.edu.vju.lms.common.dao.IGenericDao;
+import org.springframework.util.StringUtils;
+import vn.edu.vju.lms.common.exception.BusinessRuleException;
 import vn.edu.vju.lms.common.exception.ForbiddenOperationException;
-import vn.edu.vju.lms.common.service.AbstractCrudService;
+import vn.edu.vju.lms.common.exception.ResourceNotFoundException;
 import vn.edu.vju.lms.dao.IAppealDao;
+import vn.edu.vju.lms.dao.IAttemptDao;
+import vn.edu.vju.lms.dao.IQuestionDao;
 import vn.edu.vju.lms.entity.Appeal;
+import vn.edu.vju.lms.entity.Attempt;
+import vn.edu.vju.lms.entity.Course;
+import vn.edu.vju.lms.entity.GradeItem;
+import vn.edu.vju.lms.entity.Lesson;
+import vn.edu.vju.lms.entity.Question;
+import vn.edu.vju.lms.security.AccessPolicy;
 import vn.edu.vju.lms.security.UserPrincipal;
 import vn.edu.vju.lms.service.AppealService;
-import vn.edu.vju.lms.service.AssessmentService;
-import vn.edu.vju.lms.wrapper.AppealWrapper;
+import vn.edu.vju.lms.service.AssessmentGrader;
+import vn.edu.vju.lms.service.CourseCards;
+import vn.edu.vju.lms.service.LearningMetrics;
+import vn.edu.vju.lms.service.NotificationService;
+import vn.edu.vju.lms.wrapper.AssessmentWrappers.AppealRequest;
+import vn.edu.vju.lms.wrapper.AssessmentWrappers.AppealResponseRequest;
+import vn.edu.vju.lms.wrapper.AssessmentWrappers.AppealView;
 
 @Service
-public class AppealServiceImpl extends AbstractCrudService<Appeal, AppealWrapper> implements AppealService {
+public class AppealServiceImpl implements AppealService {
 
-    private final vn.edu.vju.lms.service.AssignmentPolicy policy;
-    private final IAppealDao dao;
-    private final AssessmentService assessments;
-    private final vn.edu.vju.lms.dao.IAssignmentDao assignmentDao;
+    private static final Logger log = LoggerFactory.getLogger(AppealServiceImpl.class);
+    public static final String PENDING = "PENDING";
+    public static final String RESPONDED = "RESPONDED";
 
-    public AppealServiceImpl(IAppealDao dao, AssessmentService assessments, vn.edu.vju.lms.dao.IAssignmentDao assignmentDao, vn.edu.vju.lms.service.AssignmentPolicy policy) {
-        this.policy=policy;
-        this.dao = dao;
-        this.assessments = assessments;
-        this.assignmentDao = assignmentDao;
-    }
+    private final IAppealDao appealDao;
+    private final IAttemptDao attemptDao;
+    private final IQuestionDao questionDao;
+    private final AccessPolicy access;
+    private final CourseCards cards;
+    private final LearningMetrics metrics;
+    private final NotificationService notifications;
 
-    /** A student refers to questions in their own (possibly shuffled) order; appeals store the original index. */
-    private int[] studentOrder(String assignmentId, String studentId) {
-        return assignmentDao.findById(String.valueOf(assignmentId))
-                .map(assignment -> vn.edu.vju.lms.service.ExamOrder.of(assignment, studentId)).orElse(new int[0]);
-    }
-
-    private vn.edu.vju.lms.entity.Assignment assignment(String id) {
-        return assignmentDao.findById(String.valueOf(id)).orElseThrow(() -> new vn.edu.vju.lms.common.exception.ResourceNotFoundException("Bài tập không tồn tại."));
-    }
-    private boolean readable(Appeal a) {
-        return assignmentDao.findById(String.valueOf(a.getAssignmentId())).filter(policy::canRead).isPresent()
-            && (!UserPrincipal.callerIsStudent() || UserPrincipal.current().id().equals(a.getOwnerId()));
-    }
-    @Override
-    protected org.springframework.data.jpa.domain.Specification<Appeal> readScope() {
-        var ids=dao.findAll().stream().filter(this::readable).map(Appeal::getId).toList();
-        return (root,query,builder)->root.get("id").in(ids);
-    }
-    @Override
-    protected void checkRead(Appeal a) {
-        if(!readable(a)) throw new ForbiddenOperationException("Bạn không được xem phúc khảo này.");
-    }
-
-    @Override
-    protected IGenericDao<String, Appeal> dao() {
-        return dao;
-    }
-
-    @Override
-    protected Appeal newEntity() {
-        return new Appeal();
-    }
-
-    @Override
-    protected AppealWrapper toWrapper(Appeal entity) {
-        AppealWrapper wrapper = new AppealWrapper();
-        wrapper.setId(entity.getId());
-        wrapper.setOwnerId(entity.getOwnerId());
-        wrapper.setAssignmentId(entity.getAssignmentId());
-        wrapper.setQuestion(entity.getQuestion());
-        wrapper.setReason(entity.getReason());
-        wrapper.setResponse(entity.getResponse());
-        wrapper.setGrade(entity.getGrade());
-        wrapper.setStatus(entity.getStatus());
-        wrapper.setQuestionIndex(entity.getQuestionIndex() != null && UserPrincipal.callerIsStudent()
-                ? (Integer) vn.edu.vju.lms.service.ExamOrder.shownIndex(entity.getQuestionIndex(),
-                        studentOrder(entity.getAssignmentId(), entity.getOwnerId()))
-                : entity.getQuestionIndex());
-        wrapper.setAnswer(entity.getAnswer());
-        wrapper.setPreviousPoints(entity.getPreviousPoints());
-        wrapper.setMaxPoints(entity.getMaxPoints());
-        return wrapper;
-    }
-
-    @Override
-    protected void mapWrapperToEntity(AppealWrapper wrapper, Appeal entity) {
-        if (wrapper.getAssignmentId() != null) {
-            entity.setAssignmentId(wrapper.getAssignmentId());
-        }
-        if (wrapper.getQuestion() != null) {
-            entity.setQuestion(wrapper.getQuestion());
-        }
-        if (wrapper.getReason() != null) {
-            entity.setReason(wrapper.getReason());
-        }
-        if (wrapper.getResponse() != null) {
-            entity.setResponse(wrapper.getResponse());
-        }
-        if (wrapper.getGrade() != null) {
-            entity.setGrade(wrapper.getGrade());
-        }
-        if (wrapper.getStatus() != null) {
-            entity.setStatus(wrapper.getStatus());
-        }
-        if (wrapper.getQuestionIndex() != null) {
-            entity.setQuestionIndex(UserPrincipal.callerIsStudent()
-                    ? (Integer) vn.edu.vju.lms.service.ExamOrder.originalIndex(wrapper.getQuestionIndex(),
-                            studentOrder(entity.getAssignmentId(), UserPrincipal.current().id()))
-                    : wrapper.getQuestionIndex());
-        }
-        if (wrapper.getAnswer() != null) {
-            entity.setAnswer(wrapper.getAnswer());
-        }
-        if (wrapper.getPreviousPoints() != null) {
-            entity.setPreviousPoints(wrapper.getPreviousPoints());
-        }
-        if (wrapper.getMaxPoints() != null) {
-            entity.setMaxPoints(wrapper.getMaxPoints());
-        }
-    }
-
-    @Override
-    protected String wrapperId(AppealWrapper wrapper) {
-        return wrapper.getId();
-    }
-
-    @Override
-    protected void assignId(Appeal entity, String id) {
-        entity.setId(id);
-    }
-
-    @Override
-    protected String notFoundMessage() {
-        return "Không tìm thấy yêu cầu phúc khảo.";
-    }
-
-    @Override
-    protected void beforeCreate(AppealWrapper wrapper, Appeal entity) {
-        policy.requireRead(assignment(entity.getAssignmentId()));
-        if (entity.getStatus() == null) {
-            entity.setStatus("pending");
-        }
-        entity.setOwnerId(UserPrincipal.current().id());
-        if (UserPrincipal.current().isStudent()) {
-            entity.setStatus("pending");
-        }
+    public AppealServiceImpl(IAppealDao appealDao, IAttemptDao attemptDao, IQuestionDao questionDao,
+            AccessPolicy access, CourseCards cards, LearningMetrics metrics, NotificationService notifications) {
+        this.appealDao = appealDao;
+        this.attemptDao = attemptDao;
+        this.questionDao = questionDao;
+        this.access = access;
+        this.cards = cards;
+        this.metrics = metrics;
+        this.notifications = notifications;
     }
 
     @Override
     @Transactional
-    public AppealWrapper update(String id, AppealWrapper wrapper) {
-        Appeal appeal = require(id);
-        requireOwnerOrStaff(appeal);
-        if(wrapper.getAssignmentId()!=null&&!wrapper.getAssignmentId().equals(appeal.getAssignmentId())) throw new vn.edu.vju.lms.common.exception.BusinessRuleException("Không đổi bài tập của phúc khảo.");
-        wrapper.setQuestionIndex(null);wrapper.setAnswer(null);wrapper.setPreviousPoints(null);wrapper.setMaxPoints(null);
-        if (UserPrincipal.current().isStudent()) {
-            wrapper.setResponse(null);
-            wrapper.setGrade(null);
-            wrapper.setStatus(null);
-        } else if ("accepted".equals(wrapper.getStatus()) && "pending".equals(appeal.getStatus())
-                && wrapper.getGrade() != null && appeal.getQuestionIndex() != null) {
-            assessments.regrade(appeal.getOwnerId(), appeal.getAssignmentId(), appeal.getQuestionIndex(), wrapper.getGrade());
+    public AppealView create(String attemptId, AppealRequest request) {
+        Attempt attempt = attemptDao.findById(attemptId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bài làm."));
+        String me = UserPrincipal.current().id();
+        if (!attempt.getStudentId().equals(me)) {
+            throw new ForbiddenOperationException("Bạn chỉ phúc khảo được bài làm của mình.");
         }
-        return super.update(id, wrapper);
+        Lesson lesson = access.lessonForStudent(attempt.getLessonId());
+        if (attempt.getNumber() != 1 || !LearningMetrics.POST.equals(attempt.getPhase())) {
+            throw new BusinessRuleException("Chỉ phúc khảo được lượt 1 (điểm chính thức).");
+        }
+        if (attempt.getSubmittedAt() == null) {
+            throw new BusinessRuleException("Bài làm chưa nộp.");
+        }
+        GradeItem item = attempt.getResults().get(request.questionId());
+        if (item == null) {
+            throw new BusinessRuleException("Câu cần phúc khảo không có trong bài làm.");
+        }
+        boolean waiting = appealDao.findByAttempt(attemptId).stream()
+                .anyMatch(a -> a.getQuestionId().equals(request.questionId()) && PENDING.equals(a.getStatus()));
+        if (waiting) {
+            throw new BusinessRuleException("Câu này đang chờ giảng viên phản hồi phúc khảo.");
+        }
+        Course course = access.course(lesson.getCourseId());
+        Appeal appeal = new Appeal();
+        appeal.setId(UUID.randomUUID().toString());
+        appeal.setAttemptId(attemptId);
+        appeal.setLessonId(lesson.getId());
+        appeal.setCourseId(course.getId());
+        appeal.setStudentId(me);
+        appeal.setLecturerId(course.getLecturerId());
+        appeal.setQuestionId(request.questionId());
+        appeal.setQuestionNumber(number(lesson.getId(), request.questionId()));
+        appeal.setReason(request.reason().trim());
+        appeal.setStatus(PENDING);
+        appeal.setOldPoints(item.getPoints());
+        appeal.setMaxPoints(item.getMax());
+        appeal.setOldTotal(attempt.getScore());
+        appeal.setCreatedAt(Instant.now());
+        appealDao.persist(appeal);
+        notifications.notify(course.getLecturerId(), NotificationService.APPEAL,
+                "Có yêu cầu phúc khảo mới: " + cards.name(me) + " · " + lesson.getTitle() + " · Câu " + appeal.getQuestionNumber() + ".",
+                "/giang-vien/phuc-khao/" + appeal.getId());
+        log.info("Appeal {} created on attempt {}", appeal.getId(), attemptId);
+        return view(appeal);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AppealView get(String appealId) {
+        Appeal appeal = require(appealId);
+        String me = UserPrincipal.current().id();
+        if (!appeal.getStudentId().equals(me) && !me.equals(appeal.getLecturerId())) {
+            throw new ForbiddenOperationException("Bạn không xem được yêu cầu phúc khảo này.");
+        }
+        return view(appeal);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AppealView> lecturerAppeals(String status) {
+        return appealDao.findByLecturer(UserPrincipal.current().id()).stream()
+                .filter(a -> !StringUtils.hasText(status) || "ALL".equals(status) || status.equals(a.getStatus()))
+                .map(this::view).toList();
     }
 
     @Override
     @Transactional
-    public void delete(String id) {
-        requireOwnerOrStaff(require(id));
-        super.delete(id);
+    public AppealView respond(String appealId, AppealResponseRequest request) {
+        Appeal appeal = require(appealId);
+        if (!UserPrincipal.current().id().equals(appeal.getLecturerId())) {
+            throw new ForbiddenOperationException("Bạn không phụ trách yêu cầu phúc khảo này.");
+        }
+        if (!PENDING.equals(appeal.getStatus())) {
+            throw new BusinessRuleException("Yêu cầu phúc khảo đã được phản hồi.");
+        }
+        Attempt attempt = attemptDao.findById(appeal.getAttemptId())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bài làm."));
+        GradeItem item = attempt.getResults().get(appeal.getQuestionId());
+        double max = item == null ? appeal.getMaxPoints() : item.getMax();
+        if (request.newPoints() < 0 || request.newPoints() > max) {
+            throw new BusinessRuleException("Điểm mới phải từ 0 đến " + LearningMetrics.number(max) + ".");
+        }
+        Map<String, GradeItem> results = new LinkedHashMap<>(attempt.getResults());
+        results.put(appeal.getQuestionId(), new GradeItem(request.newPoints(), max,
+                AssessmentGrader.statusFor(request.newPoints(), max), item == null ? null : item.getAiPoints(),
+                item == null ? null : item.getAiComment(), true));
+        attempt.setResults(results);
+        AssessmentGrader.total(attempt);
+        appeal.setNewPoints(request.newPoints());
+        appeal.setNewTotal(attempt.getScore());
+        appeal.setResponse(request.response().trim());
+        appeal.setStatus(RESPONDED);
+        appeal.setRespondedAt(Instant.now());
+        appeal.setRespondedBy(UserPrincipal.current().id());
+        notifications.notify(appeal.getStudentId(), NotificationService.APPEAL,
+                "Giảng viên đã phản hồi yêu cầu phúc khảo Câu " + appeal.getQuestionNumber() + ". Điểm Lượt 1 đã được cập nhật.",
+                "/sinh-vien/khoa-hoc/" + appeal.getCourseId() + "?bai=" + appeal.getLessonId() + "&muc=POST");
+        log.info("Appeal {} answered: {} -> {}", appealId, appeal.getOldTotal(), appeal.getNewTotal());
+        return view(appeal);
     }
 
-    private void requireOwnerOrStaff(Appeal entity) {
-        UserPrincipal user = UserPrincipal.current();
-        if(!user.isStudent()) policy.requireTeaching(assignment(entity.getAssignmentId()));
-        if (user.isStudent() && !user.id().equals(entity.getOwnerId())) {
-            throw new ForbiddenOperationException("Bạn chỉ được thao tác trên dữ liệu của mình.");
+    @Override
+    @Transactional(readOnly = true)
+    public int pendingCount() {
+        return (int) appealDao.findByLecturer(UserPrincipal.current().id()).stream()
+                .filter(a -> PENDING.equals(a.getStatus())).count();
+    }
+
+    private Appeal require(String id) {
+        return appealDao.findById(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy yêu cầu phúc khảo."));
+    }
+
+    private int number(String lessonId, String questionId) {
+        List<Question> questions = metrics.liveQuestions(lessonId, LearningMetrics.POST);
+        for (int i = 0; i < questions.size(); i++) {
+            if (questions.get(i).getId().equals(questionId)) {
+                return i + 1;
+            }
         }
+        return 0;
+    }
+
+    private AppealView view(Appeal a) {
+        Course course = access.course(a.getCourseId());
+        Lesson lesson = access.lesson(a.getLessonId());
+        Question q = questionDao.findById(a.getQuestionId()).orElse(null);
+        Attempt attempt = attemptDao.findById(a.getAttemptId()).orElse(null);
+        List<String> answer = attempt == null ? List.of() : attempt.getAnswers().getOrDefault(a.getQuestionId(), List.of());
+        GradeItem aiItem = attempt == null ? null : attempt.getResults().get(a.getQuestionId());
+        return new AppealView(a.getId(), a.getAttemptId(), attempt == null ? 1 : attempt.getNumber(), lesson.getId(),
+                lesson.getTitle(), course.getId(), course.getCode(), course.getName(), a.getStudentId(),
+                cards.name(a.getStudentId()), a.getQuestionId(), a.getQuestionNumber(), q == null ? null : q.getType(),
+                q == null ? null : q.getContent(), q == null ? List.of() : q.getOptions(), answer,
+                q == null ? List.of() : AssessmentGrader.correctAnswer(q), a.getReason(), a.getStatus(), a.getOldPoints(),
+                a.getNewPoints(), a.getMaxPoints(), a.getOldTotal(), a.getNewTotal(), a.getResponse(), a.getCreatedAt(),
+                a.getRespondedAt(), cards.name(a.getRespondedBy()), aiItem == null ? null : aiItem.getAiComment(),
+                aiItem == null ? null : aiItem.getAiPoints());
     }
 }
