@@ -1,5 +1,3 @@
-# Render Blueprint: BE (Spring Boot) và MCP (Node) trên gói miễn phí. FE chạy trên Vercel, database trên Supabase.
-# Giá trị "sync: false" được hỏi khi tạo Blueprint (không lưu trong Git). Xem DEPLOY.md.
 services:
   - type: web
     name: vju-lms-backend
