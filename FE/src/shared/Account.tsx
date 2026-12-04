@@ -37,18 +37,20 @@ export function DangNhap() {
   return (
     <div className="login">
       <section className="intro">
-        <img src="/brand/vju-long.jpg" alt="Vietnam Japan University" />
-        <div>
+        <img className="lotus" src="/brand/lotus.svg" alt="" />
+        <img className="cherry" src="/brand/cherry-blossom.svg" alt="" />
+        <img className="brand-logo" src="/brand/vju-long.jpg" alt="Vietnam Japan University" />
+        <div className="hero">
           <div className="script">Hệ thống LMS VJU</div>
-          <p className="muted" style={{ maxWidth: 340 }}>
+          <p className="lead">
             Nơi sinh viên học tập, giảng viên chia sẻ kiến thức và theo dõi khóa học.
           </p>
         </div>
-        <div className="row" style={{ alignItems: "flex-start", borderTop: "1px solid #ddd5ca", paddingTop: 16 }}>
-          <LifeBuoy size={18} className="red" />
+        <div className="support">
+          <LifeBuoy size={20} className="red" style={{ flexShrink: 0 }} />
           <div>
-            <div className="strong">Cần hỗ trợ đăng nhập?</div>
-            <div className="small muted">Liên hệ quản trị viên VJU Learning để được cấp hoặc đặt lại mật khẩu.</div>
+            <div className="strong" style={{ fontSize: 14 }}>Cần hỗ trợ đăng nhập?</div>
+            <div className="small" style={{ color: "#5c554e" }}>Liên hệ quản trị viên VJU Learning để được cấp hoặc đặt lại mật khẩu.</div>
           </div>
         </div>
       </section>

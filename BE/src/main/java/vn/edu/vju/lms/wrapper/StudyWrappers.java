@@ -22,10 +22,14 @@ public final class StudyWrappers {
             String phase, Instant dueAt, String urgency) {
     }
 
-    public record StudentOverview(ContinueCard continueLearning, List<TaskItem> tasks) {
+    public record AppealItem(String id, String courseId, String question, String courseName, Instant createdAt,
+            String status) {
     }
 
-    /** key: SLIDE, REFERENCES, PRE, POST. */
+    public record StudentOverview(ContinueCard continueLearning, List<TaskItem> tasks, List<AppealItem> appeals) {
+    }
+
+    /** key: SLIDE, VIDEO, REFERENCES, PRE, POST. */
     public record Activity(String key, String title, String subtitle, boolean done, boolean locked) {
     }
 
@@ -38,7 +42,7 @@ public final class StudyWrappers {
 
     public record StudentLesson(String id, String courseId, String courseCode, String courseName, String title,
             int courseProgress, SlideInfo slide, int slidePage, boolean slideDone, List<ReferenceView> references,
-            boolean preview) {
+            List<ReferenceView> videos, boolean preview) {
     }
 
     /** Sent while a video plays, on pause and at the end; durationSeconds as the player reports it. */

@@ -14,12 +14,15 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import vn.edu.vju.lms.common.exception.ForbiddenOperationException;
 import vn.edu.vju.lms.common.exception.ResourceNotFoundException;
+import vn.edu.vju.lms.dao.IAppealDao;
 import vn.edu.vju.lms.dao.ICourseDao;
 import vn.edu.vju.lms.dao.IEnrollmentDao;
 import vn.edu.vju.lms.dao.ILiveParticipantDao;
 import vn.edu.vju.lms.dao.ILiveSessionDao;
+import vn.edu.vju.lms.dao.IQuestionDao;
 import vn.edu.vju.lms.dao.IReferenceItemDao;
 import vn.edu.vju.lms.dao.IVideoWatchDao;
+import vn.edu.vju.lms.entity.Appeal;
 import vn.edu.vju.lms.entity.Course;
 import vn.edu.vju.lms.entity.Enrollment;
 import vn.edu.vju.lms.entity.Lesson;
@@ -41,6 +44,7 @@ import vn.edu.vju.lms.wrapper.LessonWrappers.ReferenceView;
 import vn.edu.vju.lms.wrapper.LessonWrappers.SlideInfo;
 import vn.edu.vju.lms.wrapper.LessonWrappers.WatchInfo;
 import vn.edu.vju.lms.wrapper.StudyWrappers.Activity;
+import vn.edu.vju.lms.wrapper.StudyWrappers.AppealItem;
 import vn.edu.vju.lms.wrapper.StudyWrappers.AssignmentRow;
 import vn.edu.vju.lms.wrapper.StudyWrappers.ContinueCard;
 import vn.edu.vju.lms.wrapper.StudyWrappers.CourseOption;
@@ -64,14 +68,17 @@ public class StudyServiceImpl implements StudyService {
     private final IReferenceItemDao referenceDao;
     private final ILiveSessionDao liveSessionDao;
     private final ILiveParticipantDao participantDao;
+    private final IAppealDao appealDao;
+    private final IQuestionDao questionDao;
     private final AccessPolicy access;
     private final CourseCards cards;
     private final LearningMetrics metrics;
     private final ReferenceViews views;
     private final IVideoWatchDao watchDao;
 
-    public StudyServiceImpl(ICourseDao courseDao, IEnrollmentDao enrollmentDao, 
+    public StudyServiceImpl(ICourseDao courseDao, IEnrollmentDao enrollmentDao,
             IReferenceItemDao referenceDao, ILiveSessionDao liveSessionDao, ILiveParticipantDao participantDao,
+            IAppealDao appealDao, IQuestionDao questionDao,
             AccessPolicy access, CourseCards cards, LearningMetrics metrics, ReferenceViews views, IVideoWatchDao watchDao) {
         this.views = views;
         this.watchDao = watchDao;
@@ -80,6 +87,8 @@ public class StudyServiceImpl implements StudyService {
         this.referenceDao = referenceDao;
         this.liveSessionDao = liveSessionDao;
         this.participantDao = participantDao;
+        this.appealDao = appealDao;
+        this.questionDao = questionDao;
         this.access = access;
         this.cards = cards;
         this.metrics = metrics;
@@ -125,7 +134,22 @@ public class StudyServiceImpl implements StudyService {
             }
         }
         tasks.sort(Comparator.comparing(TaskItem::dueAt, Comparator.nullsLast(Comparator.naturalOrder())));
-        return new StudentOverview(best, tasks);
+
+        List<AppealItem> appeals = appealDao.findByStudent(me).stream()
+                .sorted(Comparator.comparing(Appeal::getCreatedAt).reversed())
+                .map(a -> {
+                    String questionLabel = "Câu " + a.getQuestionNumber();
+                    Question q = questionDao.findById(a.getQuestionId()).orElse(null);
+                    if (q != null && q.getContent() != null) {
+                        String content = q.getContent().length() > 60 ? q.getContent().substring(0, 57) + "..." : q.getContent();
+                        questionLabel += ": " + content;
+                    }
+                    Course c2 = courseDao.findById(a.getCourseId()).orElse(null);
+                    String courseName = c2 != null ? c2.getName() : "";
+                    return new AppealItem(a.getId(), a.getCourseId(), questionLabel, courseName, a.getCreatedAt(), a.getStatus());
+                }).toList();
+
+        return new StudentOverview(best, tasks, appeals);
     }
 
     private static TaskItem task(Course course, Lesson lesson, String title, String phase, Instant due, Instant now) {
@@ -182,7 +206,9 @@ public class StudyServiceImpl implements StudyService {
         List<String> opened = progress == null ? List.of() : progress.getOpenedRefs();
         Map<String, VideoWatch> watches = preview ? Map.of() : watchDao.findByLessonAndStudent(lesson.getId(), studentId).stream()
                 .collect(Collectors.toMap(VideoWatch::getReferenceId, w -> w, (a, b) -> a));
-        List<ReferenceView> references = views.forStudent(refs, opened, watches);
+        List<ReferenceView> allRefs = views.forStudent(refs, opened, watches);
+        List<ReferenceView> videos = allRefs.stream().filter(r -> "VIDEO".equals(r.kind())).toList();
+        List<ReferenceView> references = allRefs.stream().filter(r -> !"VIDEO".equals(r.kind())).toList();
         boolean pendingSlide = preview && lesson.getPendingSlidePath() != null;
         Integer pages = pendingSlide ? lesson.getPendingSlidePages() : lesson.getSlidePages();
         boolean hasSlide = pendingSlide || metrics.hasSlide(lesson);
@@ -192,7 +218,7 @@ public class StudyServiceImpl implements StudyService {
                 LearningMetrics.minutes(pages == null ? 0 : pages)) : null;
         return new StudentLesson(lesson.getId(), course.getId(), course.getCode(), course.getName(), lesson.getTitle(),
                 preview ? 0 : metrics.courseProgress(course.getId(), studentId), slide,
-                progress == null ? 0 : progress.getSlidePage(), progress != null && progress.isSlideDone(), references, preview);
+                progress == null ? 0 : progress.getSlidePage(), progress != null && progress.isSlideDone(), references, videos, preview);
     }
 
     @Override

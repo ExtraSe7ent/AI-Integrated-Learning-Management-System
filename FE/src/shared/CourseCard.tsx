@@ -1,44 +1,60 @@
 import type { ReactNode } from "react";
-import { BookOpen, UserRound, Users } from "lucide-react";
+import { BookOpen, Calendar, Users } from "lucide-react";
 import type { CourseCard as Card } from "../api/types";
 import { Progress, StatusBadge } from "./UI";
 
+const COVER_THEMES = ["rose", "sage", "sand"] as const;
+
+function coverTheme(index: number) {
+  return COVER_THEMES[index % COVER_THEMES.length];
+}
+
 /** Thẻ khóa học dùng chung cho sinh viên, giảng viên và trưởng nhóm HP (Hình 10, 29, 49). */
-export function CourseCardView({ course, children, chips }: { course: Card; children?: ReactNode; chips?: ReactNode }) {
+export function CourseCardView({
+  course,
+  children,
+  chips,
+  index = 0,
+}: {
+  course: Card;
+  children?: ReactNode;
+  chips?: ReactNode;
+  index?: number;
+}) {
+  const theme = coverTheme(index);
   return (
-    <div className="card course-card">
-      <div className="row" style={{ alignItems: "flex-start" }}>
-        <span className="course-code">{course.code}</span>
-        <div className="grow">
-          <div className="strong">{course.name}</div>
-          <div className="small muted">
+    <div className={`course-card cover-${theme}`}>
+      <div className="course-cover">
+        <span className="course-code-label">{course.code}</span>
+        <div className="course-cover-title">{course.name}</div>
+      </div>
+      <div className="course-card-body">
+        <div className="course-meta">
+          <span className="course-semester">
             {course.semester}
             {course.credits ? ` · ${course.credits} tín chỉ` : ""}
-          </div>
+          </span>
+          <StatusBadge status={course.status} />
         </div>
-        <StatusBadge status={course.status} />
-      </div>
-      <div className="meta">
-        <span>
-          <UserRound size={14} /> {course.lecturerName ?? "Chưa phân công"}
-        </span>
-        <span>
-          <Users size={14} /> {course.studentCount} sinh viên
-        </span>
-        <span>
-          <BookOpen size={14} /> {course.lessonCount} bài học
-        </span>
-      </div>
-      {chips}
-      {course.progress !== undefined && (
-        <div className="row">
-          <div className="grow">
+        <h3 className="course-name">{course.name}</h3>
+        <p className="course-lecturer">{course.lecturerName ?? "Chưa phân công"}</p>
+        <div className="course-detail">
+          <span>
+            <Users size={15} /> {course.studentCount} sinh viên
+          </span>
+          <span>
+            <BookOpen size={15} /> {course.lessonCount} bài học
+          </span>
+        </div>
+        {course.progress !== undefined && (
+          <div className="course-progress">
             <Progress value={course.progress} />
+            <span className="course-progress-label">{course.progress}%</span>
           </div>
-          <span className="small muted">{course.progress}%</span>
-        </div>
-      )}
-      {children}
+        )}
+        {chips}
+        {children}
+      </div>
     </div>
   );
 }
@@ -64,27 +80,40 @@ export function CourseFilters({
   semesters: string[];
 }) {
   return (
-    <div className="filters">
-      <div className="search">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <circle cx="11" cy="11" r="7" />
-          <path d="m20 20-3.5-3.5" />
-        </svg>
-        <input className="input" placeholder="Tìm tên hoặc mã học phần…" value={q} onChange={(e) => onQ(e.target.value)} />
+    <div className="course-filters">
+      <div className="course-filter-row">
+        <div className="status-tabs" role="tablist">
+          {statuses.map((s) => (
+            <button
+              key={s.key}
+              role="tab"
+              className={`status-tab${status === s.key ? " active" : ""}`}
+              aria-selected={status === s.key}
+              onClick={() => onStatus(s.key)}
+            >
+              {s.label} <span className="count-chip">{s.count}</span>
+            </button>
+          ))}
+        </div>
+        <div className="course-filter-right">
+          <div className="semester-select">
+            <Calendar size={16} />
+            <select className="select" value={semester} onChange={(e) => onSemester(e.target.value)} aria-label="Học kỳ">
+              <option value="">Tất cả học kỳ</option>
+              {semesters.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </div>
+          <div className="search">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <input className="input" placeholder="Tìm tên hoặc mã học phần…" value={q} onChange={(e) => onQ(e.target.value)} />
+          </div>
+        </div>
       </div>
-      <div className="chips">
-        {statuses.map((s) => (
-          <button key={s.key} className={`chip ${status === s.key ? "on" : ""}`} onClick={() => onStatus(s.key)}>
-            {s.label} ({s.count})
-          </button>
-        ))}
-      </div>
-      <select className="select" style={{ width: 210 }} value={semester} onChange={(e) => onSemester(e.target.value)} aria-label="Học kỳ">
-        <option value="">Tất cả học kỳ</option>
-        {semesters.map((s) => (
-          <option key={s}>{s}</option>
-        ))}
-      </select>
     </div>
   );
 }

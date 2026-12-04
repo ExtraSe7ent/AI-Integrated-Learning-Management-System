@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { AlertCircle, ArrowUpRight, ChevronDown, ChevronRight, Clock, FileText } from "lucide-react";
 import { studentApi } from "../api/endpoints";
 import { Empty, Loading, Progress, useLoad } from "../shared/UI";
-import { due } from "../shared/format";
+import { date, due } from "../shared/format";
 
 const VISIBLE = 5;
 
@@ -99,6 +99,44 @@ export function TongQuan() {
           </div>
         )}
       </div>
+
+      {data.appeals && data.appeals.length > 0 && (
+        <>
+          <div className="section-title row between">
+            <div className="row">
+              <h2>Yêu cầu phúc khảo</h2>
+              <span className="badge">{data.appeals.length}</span>
+            </div>
+          </div>
+          <div className="card flat">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Câu hỏi và khóa học</th>
+                  <th>Ngày gửi</th>
+                  <th>Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.appeals.map((a) => (
+                  <tr key={a.id} className="click" onClick={() => navigate(`/sinh-vien/khoa-hoc/${a.courseId}?tab=phuc-khao&id=${a.id}`)}>
+                    <td>
+                      <div className="strong">{a.question}</div>
+                      <div className="small muted">{a.courseName}</div>
+                    </td>
+                    <td className="small muted">{date(a.createdAt)}</td>
+                    <td>
+                      <span className={`badge ${a.status === "REVIEWED" ? "green" : "sand"}`}>
+                        {a.status === "REVIEWED" ? "Đã phản hồi" : "Đang chờ"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </>
   );
 }

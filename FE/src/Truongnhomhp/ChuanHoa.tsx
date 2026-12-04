@@ -43,10 +43,11 @@ export function ChuanHoa() {
       />
       {shown.length === 0 && <Empty title="Không có khóa học phù hợp" />}
       <div className="course-grid">
-        {shown.map((c) => (
+        {shown.map((c, i) => (
           <CourseCardView
             key={c.id}
             course={{ ...c, progress: undefined }}
+            index={i}
             chips={
               <div className="row wrap">
                 <span className="badge red">{c.openFeedback} góp ý đang mở</span>
@@ -57,7 +58,7 @@ export function ChuanHoa() {
               </div>
             }
           >
-            <button className="btn primary" onClick={() => navigate(`/truong-nhom-hp/chuan-hoa/${c.id}`)}>
+            <button className="btn primary block" onClick={() => navigate(`/truong-nhom-hp/chuan-hoa/${c.id}`)}>
               Chuẩn hoá học liệu
             </button>
           </CourseCardView>

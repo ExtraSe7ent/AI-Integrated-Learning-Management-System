@@ -241,13 +241,23 @@ public class LearningMetrics {
                 progress.map(LessonProgress::isSlideDone).orElse(false), false));
 
         List<ReferenceItem> refs = data.references(lesson.getId());
-        if (!refs.isEmpty()) {
-            boolean allOpened = progress.map(p -> refs.stream().allMatch(r -> p.getOpenedRefs().contains(r.getId())))
+        List<ReferenceItem> videos = refs.stream().filter(ReferenceViews::isVideo).toList();
+        List<ReferenceItem> nonVideoRefs = refs.stream().filter(r -> !ReferenceViews.isVideo(r)).toList();
+
+        if (!videos.isEmpty()) {
+            boolean allWatched = progress.map(p -> videos.stream().allMatch(r -> p.getOpenedRefs().contains(r.getId())))
                     .orElse(false);
-            String kinds = String.join(", ", refs.stream().sorted(ReferenceViews.ORDER)
-                    .map(r -> "LINK".equals(r.getKind()) ? "Link" : ReferenceViews.isVideo(r) ? "Video" : kindOf(r))
+            activities.add(new Activity("VIDEO", "Video bài học", videos.size() + " video",
+                    allWatched, false));
+        }
+
+        if (!nonVideoRefs.isEmpty()) {
+            boolean allOpened = progress.map(p -> nonVideoRefs.stream().allMatch(r -> p.getOpenedRefs().contains(r.getId())))
+                    .orElse(false);
+            String kinds = String.join(", ", nonVideoRefs.stream().sorted(ReferenceViews.ORDER)
+                    .map(r -> "LINK".equals(r.getKind()) ? "Link" : kindOf(r))
                     .distinct().toList());
-            activities.add(new Activity("REFERENCES", "Tài liệu tham khảo", refs.size() + " tài liệu · " + kinds,
+            activities.add(new Activity("REFERENCES", "Tài liệu tham khảo", nonVideoRefs.size() + " tài liệu · " + kinds,
                     allOpened, false));
         }
 
