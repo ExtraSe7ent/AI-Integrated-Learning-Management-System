@@ -4,6 +4,7 @@ import {
   BarChart3,
   Bell,
   BookOpen,
+  CheckCheck,
   ChevronDown,
   ClipboardCheck,
   KeyRound,
@@ -16,11 +17,13 @@ import {
   Library,
   Building2,
   Bot,
+  X,
 } from "lucide-react";
 import { authApi, lecturerApi } from "../api/endpoints";
 import type { NotificationList, Role } from "../api/types";
 import { ROLE_HOME, useAccount } from "./AccountProvider";
-import { Drawer, Field, Modal, useAction } from "./UI";
+import { ChatFab } from "./ChatWidget";
+import { Field, Modal, useAction } from "./UI";
 import { ago, initials } from "./format";
 
 type NavItem = { to: string; label: string; icon: ReactNode; count?: number };
@@ -173,11 +176,12 @@ function Shell({ role }: { role: Role }) {
         />
       )}
       {changing && <ChangePassword onClose={() => setChanging(false)} />}
+      {(role === "giang-vien" || role === "sinh-vien") && <ChatFab />}
     </div>
   );
 }
 
-/** Bảng "Thông báo" mở từ chuông (mục 1.4, Hình 8). */
+/** Popup "Thông báo" mở từ chuông (Hình 8, 10, 14, 16). Floating dropdown thay vì drawer. */
 function NotificationPanel({
   notes,
   onClose,
@@ -190,46 +194,48 @@ function NotificationPanel({
   onOpen: (link?: string) => void;
 }) {
   const { run } = useAction();
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      const popup = document.querySelector(".notif-popup");
+      const bell = document.querySelector(".bell");
+      if (popup && !popup.contains(e.target as Node) && bell && !bell.contains(e.target as Node)) onClose();
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [onClose]);
   return (
-    <Drawer
-      title="Thông báo"
-      onClose={onClose}
-      footer={
-        <button
-          className="btn"
-          disabled={notes.unread === 0}
-          onClick={() => run(async () => {
-            await authApi.readAll();
-            onChanged();
-          })}
-        >
-          Đánh dấu đã đọc
+    <div className="notif-popup" role="dialog" aria-modal="false">
+      <div className="notif-header">
+        <h3>Thông báo</h3>
+        <button className="btn ghost sm" onClick={onClose} aria-label="Đóng"><X size={16} /></button>
+      </div>
+      {notes.unread > 0 && (
+        <button className="notif-mark-read" onClick={() => run(async () => { await authApi.readAll(); onChanged(); })}>
+          <CheckCheck size={14} /> Đánh dấu đã đọc
         </button>
-      }
-    >
-      {notes.items.length === 0 && <p className="muted">Chưa có thông báo nào.</p>}
-      <div className="stack">
+      )}
+      <div className="notif-list">
+        {notes.items.length === 0 && <p className="muted" style={{ padding: "24px 16px", textAlign: "center" }}>Chưa có thông báo nào.</p>}
         {notes.items.map((n) => (
           <button
             key={n.id}
-            className="card click"
-            style={{ textAlign: "left", padding: "12px 14px" }}
+            className="notif-item"
             onClick={async () => {
               if (!n.read) await authApi.read(n.id).catch(() => undefined);
               onChanged();
               onOpen(n.link);
             }}
           >
-            <div className="row between">
-              <span className="small muted">{n.category}</span>
-              {!n.read && <span className="feedback-dot" aria-label="Chưa đọc" />}
+            <span className="notif-icon"><Bell size={16} /></span>
+            <div className="grow">
+              <div className={n.read ? "" : "strong"}>{n.message}</div>
+              <div className="small muted">{n.category}</div>
             </div>
-            <div className={n.read ? "" : "strong"}>{n.message}</div>
-            <div className="small muted">{ago(n.createdAt)}</div>
+            {!n.read && <span className="feedback-dot" aria-label="Chưa đọc" />}
           </button>
         ))}
       </div>
-    </Drawer>
+    </div>
   );
 }
 

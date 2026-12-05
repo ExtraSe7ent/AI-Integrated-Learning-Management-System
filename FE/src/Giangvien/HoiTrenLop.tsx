@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import QRCode from "qrcode";
-import { ChevronRight, Clock, Copy, Download, Play, Plus, Sparkles, Square, Trash2 } from "lucide-react";
+import { ChevronRight, Clock, Copy, Download, Pencil, Play, Plus, Sparkles, Square, Trash2, X } from "lucide-react";
 import { lecturerApi, lessonApi, liveApi } from "../api/endpoints";
 import type { LiveHostView, LiveQuestionView, LiveType } from "../api/types";
 import { download } from "../shared/excel";
-import { Empty, Field, Loading, StatusBadge, Tabs, useAction, useLoad, useToast } from "../shared/UI";
+import { Empty, Field, Loading, Modal, StatusBadge, Tabs, useAction, useLoad, useToast } from "../shared/UI";
 import { date, letters, num, time } from "../shared/format";
 import { TYPE_LABEL } from "../shared/Quiz";
 
@@ -116,6 +116,9 @@ export function TaoPhien() {
   const [title, setTitle] = useState("");
   const [questions, setQuestions] = useState<Draft[]>([]);
   const [adding, setAdding] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [suggestions, setSuggestions] = useState<Draft[]>([]);
+  const [editingSuggestion, setEditingSuggestion] = useState<Draft>();
   const { run, busy } = useAction();
   const total = questions.reduce((sum, q) => sum + q.seconds, 0);
 
@@ -169,14 +172,7 @@ export function TaoPhien() {
           <div className="section-title row between">
             <h2>Câu hỏi của phiên</h2>
             <div className="row">
-              <button
-                className="btn"
-                disabled={busy}
-                onClick={async () => {
-                  const items = await run(() => liveApi.suggest(lessonId, 3), "Đã thêm câu hỏi AI gợi ý");
-                  if (items) setQuestions((q) => [...q, ...items.map(({ id: _id, number: _n, ...rest }) => rest)]);
-                }}
-              >
+              <button className="btn" disabled={busy} onClick={() => setAiOpen(true)}>
                 <Sparkles size={15} /> Tạo bằng AI
               </button>
               <button className="btn primary" onClick={() => setAdding(true)}>
@@ -185,7 +181,57 @@ export function TaoPhien() {
             </div>
           </div>
           {adding && <LiveQuestionForm onCancel={() => setAdding(false)} onSave={(q) => { setQuestions((list) => [...list, q]); setAdding(false); }} />}
-          {questions.length === 0 && !adding && (
+          {suggestions.map((s, i) =>
+            editingSuggestion === s ? (
+              <LiveQuestionForm
+                key={`ai-${i}`}
+                initial={s}
+                saveLabel="Lưu thay đổi"
+                onCancel={() => setEditingSuggestion(undefined)}
+                onSave={(q) => {
+                  setSuggestions((list) => list.map((x) => (x === s ? q : x)));
+                  setEditingSuggestion(undefined);
+                }}
+              />
+            ) : (
+              <div key={`ai-${i}`} className="card mb">
+                <div className="row between">
+                  <div className="row small muted">
+                    <span className="strong" style={{ color: "var(--ink)" }}>
+                      Gợi ý {i + 1}
+                    </span>
+                    · {TYPE_LABEL[s.type]} <span className="badge blue">AI gợi ý</span>
+                  </div>
+                  <div className="row">
+                    <button className="btn sm" onClick={() => setEditingSuggestion(s)}>
+                      <Pencil size={13} /> Sửa
+                    </button>
+                    <button
+                      className="btn sm primary"
+                      onClick={() => {
+                        setQuestions((list) => [...list, s]);
+                        setSuggestions((list) => list.filter((x) => x !== s));
+                      }}
+                    >
+                      Thêm vào phiên
+                    </button>
+                    <button className="btn ghost sm" onClick={() => setSuggestions((list) => list.filter((x) => x !== s))} aria-label="Bỏ gợi ý">
+                      <X size={14} />
+                    </button>
+                  </div>
+                </div>
+                <div className="mt-s">{s.content}</div>
+                <div className="small muted mt-s">
+                  Đáp án đúng:{" "}
+                  {s.type === "FILL" ? s.correct.join(", ") : s.correct.map((c) => `${letters[Number(c)]}. ${s.options?.[Number(c)]}`).join(", ")}
+                </div>
+                <span className="badge">
+                  <Clock size={12} /> {s.seconds} giây
+                </span>
+              </div>
+            ),
+          )}
+          {questions.length === 0 && suggestions.length === 0 && !adding && (
             <div className="notice amber">Phiên chưa có câu hỏi nào. Thêm ít nhất 1 câu hỏi để tạo phiên.</div>
           )}
           <div className="card flat">
@@ -232,18 +278,68 @@ export function TaoPhien() {
           Tạo phiên
         </button>
       </div>
+      {aiOpen && (
+        <LiveAiDialog
+          lessonId={lessonId}
+          onClose={() => setAiOpen(false)}
+          onResult={(items) => {
+            setSuggestions((old) => [...old, ...items]);
+            setAiOpen(false);
+          }}
+        />
+      )}
     </>
   );
 }
 
-function LiveQuestionForm({ onSave, onCancel }: { onSave: (q: Draft) => void; onCancel: () => void }) {
-  const [type, setType] = useState<LiveType>("MCQ");
-  const [content, setContent] = useState("");
-  const [options, setOptions] = useState(["", "", "", ""]);
-  const [correct, setCorrect] = useState<string[]>([]);
-  const [accepted, setAccepted] = useState("");
-  const [seconds, setSeconds] = useState(20);
-  const [explanation, setExplanation] = useState("");
+function LiveAiDialog({ lessonId, onClose, onResult }: { lessonId: string; onClose: () => void; onResult: (items: Draft[]) => void }) {
+  const [count, setCount] = useState(3);
+  const { run, busy } = useAction();
+  return (
+    <Modal title="Tạo câu hỏi bằng AI" onClose={onClose}>
+      <div className="stack mt">
+        <Field label="Số câu">
+          <input className="input" type="number" min={1} max={10} value={count} onChange={(e) => setCount(Number(e.target.value))} />
+        </Field>
+        <p className="small muted">Câu AI gợi ý chưa được thêm vào phiên; câu nào bạn bấm "Thêm vào phiên" mới được thêm.</p>
+      </div>
+      <div className="actions">
+        <button className="btn" onClick={onClose}>
+          Hủy
+        </button>
+        <button
+          className="btn primary"
+          disabled={busy || count < 1 || count > 10}
+          onClick={async () => {
+            const items = await run(() => liveApi.suggest(lessonId, count));
+            if (items) onResult(items.map(({ id: _id, number: _n, ...rest }) => rest));
+          }}
+        >
+          <Sparkles size={15} /> {busy ? "Đang tạo…" : "Tạo gợi ý"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function LiveQuestionForm({
+  initial,
+  saveLabel = "Thêm vào phiên",
+  onSave,
+  onCancel,
+}: {
+  initial?: Draft;
+  saveLabel?: string;
+  onSave: (q: Draft) => void;
+  onCancel: () => void;
+}) {
+  const [type, setType] = useState<LiveType>(initial?.type ?? "MCQ");
+  const [content, setContent] = useState(initial?.content ?? "");
+  const [options, setOptions] = useState([...(initial?.options ?? []), "", "", "", ""].slice(0, 4));
+  const [correct, setCorrect] = useState<string[]>(initial && initial.type !== "FILL" ? initial.correct : []);
+  const [accepted, setAccepted] = useState(initial && initial.type === "FILL" ? initial.correct.join(", ") : "");
+  const [seconds, setSeconds] = useState(initial?.seconds ?? 20);
+  const [explanation, setExplanation] = useState(initial?.explanation ?? "");
   const filled = options.filter((o) => o.trim());
   const valid =
     content.trim() &&
@@ -331,7 +427,7 @@ function LiveQuestionForm({ onSave, onCancel }: { onSave: (q: Draft) => void; on
             })
           }
         >
-          Thêm vào phiên
+          {saveLabel}
         </button>
       </div>
     </div>

@@ -40,9 +40,16 @@ public final class StudyWrappers {
     public record CourseOutline(CourseCard course, int progress, List<OutlineLesson> lessons) {
     }
 
+    public record SlidePageDesc(int page, String title, String content, String example) {
+    }
+
+    public record VideoChapterDesc(String referenceId, int startSeconds, String title, String content) {
+    }
+
     public record StudentLesson(String id, String courseId, String courseCode, String courseName, String title,
             int courseProgress, SlideInfo slide, int slidePage, boolean slideDone, List<ReferenceView> references,
-            List<ReferenceView> videos, boolean preview) {
+            List<ReferenceView> videos, boolean preview, String slideDescription, List<SlidePageDesc> slidePages,
+            List<VideoChapterDesc> videoChapters) {
     }
 
     /** Sent while a video plays, on pause and at the end; durationSeconds as the player reports it. */

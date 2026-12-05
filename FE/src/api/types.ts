@@ -197,6 +197,9 @@ export type StudentOverview = { continueLearning?: ContinueCard; tasks: TaskItem
 export type Activity = { key: "SLIDE" | "VIDEO" | "REFERENCES" | "PRE" | "POST"; title: string; subtitle: string; done: boolean; locked: boolean };
 export type OutlineLesson = { id: string; title: string; position: number; doneCount: number; totalCount: number; activities: Activity[] };
 export type CourseOutline = { course: CourseCard; progress: number; lessons: OutlineLesson[] };
+export type SlidePageDesc = { page: number; title?: string; content?: string; example?: string };
+export type VideoChapterDesc = { referenceId: string; startSeconds: number; title?: string; content?: string };
+
 export type StudentLesson = {
   id: string;
   courseId: string;
@@ -210,6 +213,9 @@ export type StudentLesson = {
   references: ReferenceView[];
   videos: ReferenceView[];
   preview: boolean;
+  slideDescription?: string;
+  slidePages?: SlidePageDesc[];
+  videoChapters?: VideoChapterDesc[];
 };
 export type ProgressResult = { slideDone: boolean; justCompleted: boolean; courseProgress: number };
 
