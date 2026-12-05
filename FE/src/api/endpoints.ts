@@ -105,6 +105,16 @@ export const lessonApi = {
   feedback: (id: string) => api<T.FeedbackView[]>(`/api/lessons/${id}/feedback`),
   sendFeedback: (id: string, body: { targetType: string; targetId?: string; targetLabel: string; content: string }) =>
     api<T.FeedbackView>(`/api/lessons/${id}/feedback`, { body }),
+  getSlideDescription: (id: string) =>
+    api<{ slideDescription?: string; pages: T.SlidePageDesc[] }>(`/api/lessons/${id}/slide-description`),
+  updateSlideDescription: (id: string, body: { slideDescription?: string; pages?: { page: number; title?: string; content?: string; example?: string }[] }) =>
+    api<{ slideDescription?: string; pages: T.SlidePageDesc[] }>(`/api/lessons/${id}/slide-description`, { method: "PUT", body }),
+  generateSlideDescription: (id: string) =>
+    api<{ slideDescription?: string; pages: T.SlidePageDesc[] }>(`/api/lessons/${id}/slide-description/ai-generate`, { method: "POST" }),
+  getVideoChapters: (refId: string) =>
+    api<{ id: string; startSeconds: number; title?: string; content?: string }[]>(`/api/references/${refId}/chapters`),
+  updateVideoChapters: (refId: string, chapters: { startSeconds: number; title?: string; content?: string }[]) =>
+    api<{ id: string; startSeconds: number; title?: string; content?: string }[]>(`/api/references/${refId}/chapters`, { method: "PUT", body: chapters }),
 };
 
 export const feedbackApi = {
@@ -180,6 +190,12 @@ export const agentApi = {
   mine: () => api<T.AgentConnectionPage>("/api/agent-connections"),
   revoke: (grantId: string) => api<T.CountResult>(`/api/agent-connections/${grantId}`, { method: "DELETE" }),
   revokeAll: () => api<T.CountResult>("/api/agent-connections/revoke-all", { method: "POST" }),
+};
+
+/** Trợ lý AI trò chuyện (giảng viên và sinh viên). */
+export const chatApi = {
+  send: (messages: { role: "user" | "assistant"; content: string }[]) =>
+    api<{ reply: string }>("/api/ai/chat", { body: { messages } }),
 };
 
 export type ImportRow = { row?: number; code: string; name: string; email: string; unit?: string; major?: string };

@@ -21,6 +21,7 @@ import vn.edu.vju.lms.service.FileStorageService;
 import vn.edu.vju.lms.service.LearningMetrics;
 import vn.edu.vju.lms.service.QuestionRules;
 import vn.edu.vju.lms.service.QuestionService;
+import vn.edu.vju.lms.wrapper.LessonWrappers.PendingSchedule;
 import vn.edu.vju.lms.wrapper.LessonWrappers.PhaseSettings;
 import vn.edu.vju.lms.wrapper.LessonWrappers.ScheduleRequest;
 import vn.edu.vju.lms.wrapper.QuestionWrappers.AiSuggestRequest;
@@ -60,10 +61,16 @@ public class QuestionServiceImpl implements QuestionService {
             List<QuestionView> group = LearningMetrics.PRE.equals(q.getPhase()) ? pre : post;
             group.add(view(q, group.size() + 1));
         }
-        return new QuestionGroups(
-                new PhaseSettings(LearningMetrics.PRE, lesson.getPreOpenAt(), lesson.getPreCloseAt(), null, null), pre,
-                new PhaseSettings(LearningMetrics.POST, lesson.getPostOpenAt(), lesson.getPostCloseAt(), lesson.getPostTitle(),
-                        metrics.durationOf(lesson)), post);
+        PendingSchedule sched = pendingSchedule(lesson);
+        PhaseSettings preSettings = sched.hasPre()
+                ? new PhaseSettings(LearningMetrics.PRE, sched.preOpenAt(), sched.preCloseAt(), null, null)
+                : new PhaseSettings(LearningMetrics.PRE, lesson.getPreOpenAt(), lesson.getPreCloseAt(), null, null);
+        PhaseSettings postSettings = sched.hasPost()
+                ? new PhaseSettings(LearningMetrics.POST, sched.postOpenAt(), sched.postCloseAt(), sched.postTitle(),
+                        sched.postDurationMinutes())
+                : new PhaseSettings(LearningMetrics.POST, lesson.getPostOpenAt(), lesson.getPostCloseAt(),
+                        lesson.getPostTitle(), metrics.durationOf(lesson));
+        return new QuestionGroups(preSettings, pre, postSettings, post);
     }
 
     @Override
@@ -150,12 +157,30 @@ public class QuestionServiceImpl implements QuestionService {
         if (request.openAt() != null && request.closeAt() != null && !request.closeAt().isAfter(request.openAt())) {
             throw new BusinessRuleException("Giờ đóng phải sau giờ mở.");
         }
+        boolean published = AccessPolicy.PUBLISHED.equals(lesson.getStatus());
         if (LearningMetrics.PRE.equals(request.phase())) {
+            if (published) {
+                PendingSchedule current = pendingSchedule(lesson);
+                savePendingSchedule(lesson, new PendingSchedule(true, request.openAt(), request.closeAt(),
+                        current.hasPost(), current.postOpenAt(), current.postCloseAt(), current.postTitle(),
+                        current.postDurationMinutes()));
+                return new PhaseSettings(LearningMetrics.PRE, request.openAt(), request.closeAt(), null, null);
+            }
             lesson.setPreOpenAt(request.openAt());
             lesson.setPreCloseAt(request.closeAt());
         } else if (LearningMetrics.POST.equals(request.phase())) {
             if (request.durationMinutes() != null && (request.durationMinutes() < 1 || request.durationMinutes() > 300)) {
                 throw new BusinessRuleException("Thời lượng làm bài từ 1 đến 300 phút.");
+            }
+            if (published) {
+                PendingSchedule current = pendingSchedule(lesson);
+                String title = request.title() != null
+                        ? (request.title().isBlank() ? null : request.title().trim())
+                        : current.postTitle();
+                Integer duration = request.durationMinutes() != null ? request.durationMinutes() : current.postDurationMinutes();
+                savePendingSchedule(lesson, new PendingSchedule(current.hasPre(), current.preOpenAt(), current.preCloseAt(),
+                        true, request.openAt(), request.closeAt(), title, duration));
+                return new PhaseSettings(LearningMetrics.POST, request.openAt(), request.closeAt(), title, duration);
             }
             lesson.setPostOpenAt(request.openAt());
             lesson.setPostCloseAt(request.closeAt());
@@ -172,6 +197,25 @@ public class QuestionServiceImpl implements QuestionService {
                 ? new PhaseSettings(LearningMetrics.PRE, lesson.getPreOpenAt(), lesson.getPreCloseAt(), null, null)
                 : new PhaseSettings(LearningMetrics.POST, lesson.getPostOpenAt(), lesson.getPostCloseAt(),
                         lesson.getPostTitle(), metrics.durationOf(lesson));
+    }
+
+    private PendingSchedule pendingSchedule(Lesson lesson) {
+        if (lesson.getPendingScheduleJson() == null) {
+            return new PendingSchedule(false, null, null, false, null, null, null, null);
+        }
+        try {
+            return mapper.readValue(lesson.getPendingScheduleJson(), PendingSchedule.class);
+        } catch (Exception e) {
+            return new PendingSchedule(false, null, null, false, null, null, null, null);
+        }
+    }
+
+    private void savePendingSchedule(Lesson lesson, PendingSchedule schedule) {
+        try {
+            lesson.setPendingScheduleJson(mapper.writeValueAsString(schedule));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Override

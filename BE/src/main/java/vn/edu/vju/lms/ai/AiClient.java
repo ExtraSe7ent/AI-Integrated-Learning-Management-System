@@ -38,12 +38,25 @@ public class AiClient {
         if (!enabled()) {
             return Optional.empty();
         }
+        return send(List.of(Map.of("role", "system", "content", system),
+                Map.of("role", "user", "content", user)));
+    }
+
+    /** Multi-turn chat: system prompt followed by the conversation so far (role: "user" | "assistant"). */
+    public Optional<String> chat(String system, List<Map<String, String>> history) {
+        if (!enabled()) {
+            return Optional.empty();
+        }
+        List<Map<String, String>> messages = new java.util.ArrayList<>();
+        messages.add(Map.of("role", "system", "content", system));
+        messages.addAll(history);
+        return send(messages);
+    }
+
+    private Optional<String> send(List<Map<String, String>> messages) {
         try {
-            String body = mapper.writeValueAsString(Map.of(
-                    "model", config.getModel(),
-                    "temperature", 0.3,
-                    "messages", List.of(Map.of("role", "system", "content", system),
-                            Map.of("role", "user", "content", user))));
+            String body = mapper.writeValueAsString(
+                    Map.of("model", config.getModel(), "temperature", 0.3, "messages", messages));
             HttpRequest request = HttpRequest.newBuilder(URI.create(config.getBaseUrl() + "/chat/completions"))
                     .timeout(Duration.ofSeconds(60))
                     .header("Authorization", "Bearer " + config.getApiKey())
@@ -52,7 +65,7 @@ public class AiClient {
                     .build();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() / 100 != 2) {
-                log.warn("AI provider answered {}", response.statusCode());
+                log.warn("AI provider answered {} — {}", response.statusCode(), response.body());
                 return Optional.empty();
             }
             JsonNode content = mapper.readTree(response.body()).path("choices").path(0).path("message").path("content");
