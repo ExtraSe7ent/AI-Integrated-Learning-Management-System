@@ -69,6 +69,11 @@ public final class LessonWrappers {
             Integer durationMinutes) {
     }
 
+    /** Staged (not-yet-applied) schedule for a published lesson; applied to the live fields on "Cập nhật". */
+    public record PendingSchedule(boolean hasPre, Instant preOpenAt, Instant preCloseAt, boolean hasPost,
+            Instant postOpenAt, Instant postCloseAt, String postTitle, Integer postDurationMinutes) {
+    }
+
     public record LessonDetail(LessonItem lesson, String courseId, String courseCode, String courseName,
             String lecturerName, SlideInfo slide, SlideInfo pendingSlide, List<ReferenceView> references,
             PhaseSettings pre, PhaseSettings post, int studentCount) {
@@ -83,5 +88,26 @@ public final class LessonWrappers {
 
     public record PendingChanges(List<PendingChange> changes, int affectedStudents, int attemptsToRegrade,
             int openFeedback) {
+    }
+
+    public record SlideDescriptionRequest(String slideDescription,
+            List<SlidePageDescRequest> pages) {
+    }
+
+    public record SlidePageDescRequest(int page, @Size(max = 255) String title,
+            @Size(max = 4000) String content, @Size(max = 2000) String example) {
+    }
+
+    public record VideoChapterRequest(int startSeconds, @Size(max = 255) String title,
+            @Size(max = 4000) String content) {
+    }
+
+    public record SlidePageDescView(int page, String title, String content, String example) {
+    }
+
+    public record VideoChapterView(String id, int startSeconds, String title, String content) {
+    }
+
+    public record SlideDescriptionView(String slideDescription, List<SlidePageDescView> pages) {
     }
 }

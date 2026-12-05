@@ -3,8 +3,9 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Check, ChevronDown, ChevronLeft, ChevronUp, Download, Eye, ExternalLink, FileText, Link2, Lock, Play, Video } from "lucide-react";
 import { lessonApi, studentApi } from "../api/endpoints";
 import { openFile, sendKeepalive } from "../api/client";
-import type { Activity, CourseOutline, ReferenceView, StudentLesson, WatchInfo } from "../api/types";
+import type { Activity, CourseOutline, ReferenceView, StudentLesson, VideoChapterDesc, WatchInfo } from "../api/types";
 import { SlideViewer } from "../shared/SlideViewer";
+import { SlideDescriptionPanel, VideoDescriptionPanel } from "../shared/DescriptionPanel";
 import { Empty, Loading, Progress, useLoad } from "../shared/UI";
 import { bytes, date } from "../shared/format";
 import { VideoPlayer, VideoThumb, durationLabel, providerName, sourceLabel, type VideoProgress } from "../shared/VideoPlayer";
@@ -22,16 +23,27 @@ export function NoiDungKhoaHoc() {
 export function XemNhuSinhVien() {
   const { lessonId = "" } = useParams();
   const navigate = useNavigate();
+  const [courseId, setCourseId] = useState<string>();
+  const exit = () => {
+    if (courseId) navigate(`/giang-vien/khoa-hoc/${courseId}?bai=${lessonId}`);
+    else navigate(-1);
+  };
   return (
     <>
       <div className="notice blue mb">
         <Eye size={16} /> Chế độ xem thử với tài khoản "Sinh viên xem thử": bài hiển thị đúng như sinh viên sẽ thấy, thao tác không được
         ghi nhận.
-        <button className="link" style={{ marginLeft: "auto" }} onClick={() => navigate(-1)}>
+        <button className="link" style={{ marginLeft: "auto" }} onClick={exit}>
           Thoát xem thử
         </button>
       </div>
-      <CoursePage load={() => lessonApi.previewOutline(lessonId)} lessonLoader={lessonApi.previewLesson} preview fixedLesson={lessonId} />
+      <CoursePage
+        load={() => lessonApi.previewOutline(lessonId)}
+        lessonLoader={lessonApi.previewLesson}
+        preview
+        fixedLesson={lessonId}
+        onCourse={setCourseId}
+      />
     </>
   );
 }
@@ -41,11 +53,13 @@ function CoursePage({
   lessonLoader,
   preview,
   fixedLesson,
+  onCourse,
 }: {
   load: () => Promise<CourseOutline>;
   lessonLoader: (id: string) => Promise<StudentLesson>;
   preview?: boolean;
   fixedLesson?: string;
+  onCourse?: (courseId: string) => void;
 }) {
   const [params, setParams] = useSearchParams();
   const outline = useLoad(load, []);
@@ -63,6 +77,9 @@ function CoursePage({
   }, [lessonId]);
   useEffect(() => {
     if (outline.data) setProgress(outline.data.progress);
+  }, [outline.data]);
+  useEffect(() => {
+    if (outline.data) onCourse?.(outline.data.course.id);
   }, [outline.data]);
 
   if (!outline.data) return <Loading error={outline.error} />;
@@ -175,7 +192,8 @@ function ActivityView({
   onGo: (key: Key) => void;
   onChanged: () => void;
 }) {
-  if (activity === "VIDEO") return <Videos videos={lesson.videos ?? []} preview={preview} onChanged={onChanged} />;
+  const [slidePage, setSlidePage] = useState(Math.max(1, lesson.slidePage));
+  if (activity === "VIDEO") return <Videos videos={lesson.videos ?? []} preview={preview} onChanged={onChanged} videoChapters={lesson.videoChapters} />;
   if (activity === "REFERENCES") return <References refs={lesson.references} preview={preview} onChanged={onChanged} />;
   if ((activity === "PRE" || activity === "POST") && preview)
     return (
@@ -198,20 +216,30 @@ function ActivityView({
         </Empty>
       </div>
     );
+  const hasSlideDesc = (lesson.slideDescription && lesson.slideDescription.trim().length > 0) || (lesson.slidePages && lesson.slidePages.length > 0);
   return (
     <SlideViewer
       key={lesson.slide.url}
       slide={lesson.slide}
       startPage={preview ? 1 : Math.max(1, lesson.slidePage)}
       onPage={onSlidePage}
+      onPageChange={(p) => setSlidePage(p)}
       finished={finished && !preview}
       title={`Slide bài học · ${lesson.slide.pages ?? 0} trang · ${lesson.slide.minutes} phút`}
+      description={hasSlideDesc ? (
+        <SlideDescriptionPanel
+          summary={lesson.slideDescription}
+          pages={lesson.slidePages}
+          currentPage={slidePage}
+          totalPages={lesson.slide.pages ?? 0}
+        />
+      ) : undefined}
     />
   );
 }
 
 /** Danh sách video bài học (tách riêng khỏi tài liệu tham khảo). */
-function Videos({ videos: refs, preview, onChanged }: { videos: ReferenceView[]; preview?: boolean; onChanged: () => void }) {
+function Videos({ videos: refs, preview, onChanged, videoChapters }: { videos: ReferenceView[]; preview?: boolean; onChanged: () => void; videoChapters?: VideoChapterDesc[] }) {
   const [params, setParams] = useSearchParams();
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [watches, setWatches] = useState<Record<string, WatchInfo>>({});
@@ -242,6 +270,7 @@ function Videos({ videos: refs, preview, onChanged }: { videos: ReferenceView[];
             onChanged();
           }
         }}
+        chapters={videoChapters?.filter((c) => c.referenceId === playing.id)}
       />
     );
 
@@ -341,6 +370,7 @@ function VideoView({
   onBack,
   onShow,
   onWatch,
+  chapters,
 }: {
   current: ReferenceView;
   videos: ReferenceView[];
@@ -349,16 +379,20 @@ function VideoView({
   onBack: () => void;
   onShow: (id: string) => void;
   onWatch: (w: WatchInfo, first: boolean) => void;
+  chapters?: VideoChapterDesc[];
 }) {
   const video = current.video!;
   const initial = watchOf(current);
   const [ended, setEnded] = useState(false);
   const [sent, setSent] = useState(false);
+  const [currentSeconds, setCurrentSeconds] = useState(0);
   const others = videos.filter((v) => v.id !== current.id);
   const next = videos[videos.findIndex((v) => v.id === current.id) + 1];
   const start = initial && !initial.completed ? initial.positionSeconds : 0;
+  const hasChapters = chapters && chapters.length > 0;
 
   const save = (p: VideoProgress) => {
+    setCurrentSeconds(Math.floor(p.position));
     if (preview) return;
     const body = { positionSeconds: p.position, durationSeconds: p.duration, ended: p.ended };
     if (p.leaving) {
@@ -374,7 +408,7 @@ function VideoView({
       .catch(() => undefined);
   };
 
-  return (
+  const videoContent = (
     <div className="card flat">
       <div className="video-top">
         <button className="btn sm sand" onClick={onBack}>
@@ -429,6 +463,15 @@ function VideoView({
           </>
         )}
       </div>
+    </div>
+  );
+
+  if (!hasChapters) return videoContent;
+
+  return (
+    <div className="video-desc-wrap">
+      {videoContent}
+      <VideoDescriptionPanel summary={video.description} chapters={chapters} currentSeconds={currentSeconds} />
     </div>
   );
 }

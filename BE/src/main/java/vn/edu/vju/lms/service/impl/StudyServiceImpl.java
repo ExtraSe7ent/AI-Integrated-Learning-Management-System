@@ -21,6 +21,8 @@ import vn.edu.vju.lms.dao.ILiveParticipantDao;
 import vn.edu.vju.lms.dao.ILiveSessionDao;
 import vn.edu.vju.lms.dao.IQuestionDao;
 import vn.edu.vju.lms.dao.IReferenceItemDao;
+import vn.edu.vju.lms.dao.ISlidePageDescriptionDao;
+import vn.edu.vju.lms.dao.IVideoChapterDao;
 import vn.edu.vju.lms.dao.IVideoWatchDao;
 import vn.edu.vju.lms.entity.Appeal;
 import vn.edu.vju.lms.entity.Course;
@@ -31,6 +33,8 @@ import vn.edu.vju.lms.entity.LiveParticipant;
 import vn.edu.vju.lms.entity.LiveSession;
 import vn.edu.vju.lms.entity.Question;
 import vn.edu.vju.lms.entity.ReferenceItem;
+import vn.edu.vju.lms.entity.SlidePageDescription;
+import vn.edu.vju.lms.entity.VideoChapter;
 import vn.edu.vju.lms.entity.VideoWatch;
 import vn.edu.vju.lms.security.AccessPolicy;
 import vn.edu.vju.lms.security.UserPrincipal;
@@ -54,8 +58,10 @@ import vn.edu.vju.lms.wrapper.StudyWrappers.ProgressResult;
 import vn.edu.vju.lms.wrapper.StudyWrappers.ResultsView;
 import vn.edu.vju.lms.wrapper.StudyWrappers.SelfStudyRow;
 import vn.edu.vju.lms.wrapper.StudyWrappers.StudentLesson;
+import vn.edu.vju.lms.wrapper.StudyWrappers.SlidePageDesc;
 import vn.edu.vju.lms.wrapper.StudyWrappers.StudentOverview;
 import vn.edu.vju.lms.wrapper.StudyWrappers.TaskItem;
+import vn.edu.vju.lms.wrapper.StudyWrappers.VideoChapterDesc;
 import vn.edu.vju.lms.wrapper.StudyWrappers.VideoProgressRequest;
 
 @Service
@@ -75,11 +81,14 @@ public class StudyServiceImpl implements StudyService {
     private final LearningMetrics metrics;
     private final ReferenceViews views;
     private final IVideoWatchDao watchDao;
+    private final ISlidePageDescriptionDao slideDescDao;
+    private final IVideoChapterDao videoChapterDao;
 
     public StudyServiceImpl(ICourseDao courseDao, IEnrollmentDao enrollmentDao,
             IReferenceItemDao referenceDao, ILiveSessionDao liveSessionDao, ILiveParticipantDao participantDao,
             IAppealDao appealDao, IQuestionDao questionDao,
-            AccessPolicy access, CourseCards cards, LearningMetrics metrics, ReferenceViews views, IVideoWatchDao watchDao) {
+            AccessPolicy access, CourseCards cards, LearningMetrics metrics, ReferenceViews views, IVideoWatchDao watchDao,
+            ISlidePageDescriptionDao slideDescDao, IVideoChapterDao videoChapterDao) {
         this.views = views;
         this.watchDao = watchDao;
         this.courseDao = courseDao;
@@ -92,6 +101,8 @@ public class StudyServiceImpl implements StudyService {
         this.access = access;
         this.cards = cards;
         this.metrics = metrics;
+        this.slideDescDao = slideDescDao;
+        this.videoChapterDao = videoChapterDao;
     }
 
     private List<Course> myCourses(String studentId) {
@@ -216,9 +227,15 @@ public class StudyServiceImpl implements StudyService {
                 pages, pendingSlide ? lesson.getPendingSlideSize() : lesson.getSlideSize(),
                 "/api/files/slides/" + lesson.getId() + (pendingSlide ? "?pending=true" : ""), false,
                 LearningMetrics.minutes(pages == null ? 0 : pages)) : null;
+        List<SlidePageDesc> slidePages = slideDescDao.findByLesson(lesson.getId()).stream()
+                .map(d -> new SlidePageDesc(d.getPage(), d.getTitle(), d.getContent(), d.getExample())).toList();
+        List<String> videoRefIds = videos.stream().map(ReferenceView::id).toList();
+        List<VideoChapterDesc> videoChapters = videoChapterDao.findByReferences(videoRefIds).stream()
+                .map(c -> new VideoChapterDesc(c.getReferenceId(), c.getStartSeconds(), c.getTitle(), c.getContent())).toList();
         return new StudentLesson(lesson.getId(), course.getId(), course.getCode(), course.getName(), lesson.getTitle(),
                 preview ? 0 : metrics.courseProgress(course.getId(), studentId), slide,
-                progress == null ? 0 : progress.getSlidePage(), progress != null && progress.isSlideDone(), references, videos, preview);
+                progress == null ? 0 : progress.getSlidePage(), progress != null && progress.isSlideDone(), references, videos, preview,
+                lesson.getSlideDescription(), slidePages, videoChapters);
     }
 
     @Override

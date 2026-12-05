@@ -26,6 +26,8 @@ import vn.edu.vju.lms.dao.ILessonReviewDao;
 import vn.edu.vju.lms.dao.IMaterialFeedbackDao;
 import vn.edu.vju.lms.dao.IQuestionDao;
 import vn.edu.vju.lms.dao.IReferenceItemDao;
+import vn.edu.vju.lms.dao.ISlidePageDescriptionDao;
+import vn.edu.vju.lms.dao.IVideoChapterDao;
 import vn.edu.vju.lms.dao.IVideoWatchDao;
 import vn.edu.vju.lms.entity.Attempt;
 import vn.edu.vju.lms.entity.Course;
@@ -34,6 +36,8 @@ import vn.edu.vju.lms.entity.LessonProgress;
 import vn.edu.vju.lms.entity.LessonReview;
 import vn.edu.vju.lms.entity.Question;
 import vn.edu.vju.lms.entity.ReferenceItem;
+import vn.edu.vju.lms.entity.SlidePageDescription;
+import vn.edu.vju.lms.entity.VideoChapter;
 import vn.edu.vju.lms.security.AccessPolicy;
 import vn.edu.vju.lms.security.Role;
 import vn.edu.vju.lms.security.UserPrincipal;
@@ -53,7 +57,12 @@ import vn.edu.vju.lms.wrapper.LessonWrappers.PendingChange;
 import vn.edu.vju.lms.wrapper.LessonWrappers.PendingChanges;
 import vn.edu.vju.lms.wrapper.LessonWrappers.PhaseSettings;
 import vn.edu.vju.lms.wrapper.LessonWrappers.ReferenceView;
+import vn.edu.vju.lms.wrapper.LessonWrappers.SlideDescriptionRequest;
+import vn.edu.vju.lms.wrapper.LessonWrappers.SlideDescriptionView;
 import vn.edu.vju.lms.wrapper.LessonWrappers.SlideInfo;
+import vn.edu.vju.lms.wrapper.LessonWrappers.SlidePageDescView;
+import vn.edu.vju.lms.wrapper.LessonWrappers.VideoChapterRequest;
+import vn.edu.vju.lms.wrapper.LessonWrappers.VideoChapterView;
 import vn.edu.vju.lms.wrapper.QuestionWrappers.QuestionRequest;
 
 @Service
@@ -80,14 +89,21 @@ public class LessonServiceImpl implements LessonService {
     private final ObjectMapper mapper;
     private final ReferenceViews views;
     private final IVideoWatchDao watchDao;
+    private final ISlidePageDescriptionDao slideDescDao;
+    private final IVideoChapterDao videoChapterDao;
+    private final vn.edu.vju.lms.ai.DescriptionGenerator descriptionGenerator;
 
     public LessonServiceImpl(ILessonDao lessonDao, IReferenceItemDao referenceDao, IQuestionDao questionDao,
             ILessonProgressDao progressDao, IAttemptDao attemptDao, IMaterialFeedbackDao feedbackDao,
             ILessonReviewDao reviewDao, AccessPolicy access, CourseCards cards, FileStorageService storage,
             LearningMetrics metrics, AssessmentGrader grader, NotificationService notifications, ObjectMapper mapper,
-            ReferenceViews views, IVideoWatchDao watchDao) {
+            ReferenceViews views, IVideoWatchDao watchDao, ISlidePageDescriptionDao slideDescDao,
+            IVideoChapterDao videoChapterDao, vn.edu.vju.lms.ai.DescriptionGenerator descriptionGenerator) {
         this.views = views;
         this.watchDao = watchDao;
+        this.slideDescDao = slideDescDao;
+        this.videoChapterDao = videoChapterDao;
+        this.descriptionGenerator = descriptionGenerator;
         this.lessonDao = lessonDao;
         this.referenceDao = referenceDao;
         this.questionDao = questionDao;
@@ -356,6 +372,14 @@ public class LessonServiceImpl implements LessonService {
             }
             changes.add(new PendingChange("QUESTION", q.getPendingAction(), label, detail));
         }
+        if (lesson.getPendingSlideDescriptionJson() != null) {
+            changes.add(new PendingChange("SLIDE_DESC", UPDATE, "Mô tả slide · Đã sửa",
+                    "Tóm tắt và mô tả từng trang slide sẽ được cập nhật cho sinh viên."));
+        }
+        if (lesson.getPendingScheduleJson() != null) {
+            changes.add(new PendingChange("SCHEDULE", UPDATE, "Lịch câu hỏi · Đã sửa",
+                    "Thời gian mở/đóng câu hỏi trước và sau giờ học sẽ được áp dụng."));
+        }
         int openFeedback = (int) feedbackDao.findByLesson(lessonId).stream().filter(f -> "OPEN".equals(f.getStatus())).count();
         return new PendingChanges(changes, cards.studentIds(lesson.getCourseId()).size(), regrade.size(), openFeedback);
     }
@@ -393,6 +417,41 @@ public class LessonServiceImpl implements LessonService {
             q.setPendingAction(null);
             q.setPendingJson(null);
         }
+        var pendingDesc = pendingSlideDesc(lesson);
+        if (pendingDesc.isPresent()) {
+            lesson.setSlideDescription(pendingDesc.get().slideDescription());
+            slideDescDao.deleteByLesson(lesson.getId());
+            for (var p : pendingDesc.get().pages()) {
+                SlidePageDescription desc = new SlidePageDescription();
+                desc.setId(UUID.randomUUID().toString());
+                desc.setLessonId(lesson.getId());
+                desc.setPage(p.page());
+                desc.setTitle(p.title());
+                desc.setContent(p.content());
+                desc.setExample(p.example());
+                slideDescDao.persist(desc);
+            }
+            lesson.setPendingSlideDescriptionJson(null);
+        }
+        if (lesson.getPendingScheduleJson() != null) {
+            try {
+                var sched = mapper.readValue(lesson.getPendingScheduleJson(),
+                        vn.edu.vju.lms.wrapper.LessonWrappers.PendingSchedule.class);
+                if (sched.hasPre()) {
+                    lesson.setPreOpenAt(sched.preOpenAt());
+                    lesson.setPreCloseAt(sched.preCloseAt());
+                }
+                if (sched.hasPost()) {
+                    lesson.setPostOpenAt(sched.postOpenAt());
+                    lesson.setPostCloseAt(sched.postCloseAt());
+                    lesson.setPostTitle(sched.postTitle());
+                    lesson.setPostDurationMinutes(sched.postDurationMinutes());
+                }
+            } catch (Exception e) {
+                log.warn("Could not apply pending schedule for lesson {}: {}", lessonId, e.getMessage());
+            }
+            lesson.setPendingScheduleJson(null);
+        }
         renumber(lessonId);
         regrade(lessonId);
         lesson.setUpdatedAt(Instant.now());
@@ -425,6 +484,8 @@ public class LessonServiceImpl implements LessonService {
                 q.setPendingJson(null);
             }
         }
+        lesson.setPendingSlideDescriptionJson(null);
+        lesson.setPendingScheduleJson(null);
         return detail(lesson, access.course(lesson.getCourseId()));
     }
 
@@ -519,6 +580,8 @@ public class LessonServiceImpl implements LessonService {
         int count = lesson.getPendingSlidePath() == null ? 0 : 1;
         count += (int) referenceDao.findByLesson(lesson.getId()).stream().filter(r -> r.getPendingAction() != null).count();
         count += (int) questionDao.findByLesson(lesson.getId()).stream().filter(q -> q.getPendingAction() != null).count();
+        count += lesson.getPendingSlideDescriptionJson() == null ? 0 : 1;
+        count += lesson.getPendingScheduleJson() == null ? 0 : 1;
         return count;
     }
 
@@ -550,5 +613,111 @@ public class LessonServiceImpl implements LessonService {
                 new PhaseSettings(LearningMetrics.POST, lesson.getPostOpenAt(), lesson.getPostCloseAt(), lesson.getPostTitle(),
                         metrics.durationOf(lesson)),
                 students.size());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SlideDescriptionView getSlideDescription(String lessonId) {
+        Lesson lesson = access.lessonForStaff(lessonId);
+        var pending = pendingSlideDesc(lesson);
+        if (pending.isPresent()) {
+            return new SlideDescriptionView(pending.get().slideDescription(), pending.get().pages());
+        }
+        List<SlidePageDescView> pages = slideDescDao.findByLesson(lesson.getId()).stream()
+                .map(d -> new SlidePageDescView(d.getPage(), d.getTitle(), d.getContent(), d.getExample())).toList();
+        return new SlideDescriptionView(lesson.getSlideDescription(), pages);
+    }
+
+    @Override
+    @Transactional
+    public SlideDescriptionView updateSlideDescription(String lessonId, SlideDescriptionRequest request) {
+        Lesson lesson = access.lessonForLecturer(lessonId);
+        List<SlidePageDescView> pages = request.pages() == null ? List.of() : request.pages().stream()
+                .map(p -> new SlidePageDescView(p.page(), p.title(), p.content(), p.example())).toList();
+        if (AccessPolicy.PUBLISHED.equals(lesson.getStatus())) {
+            // Published lesson: stage the edit; students keep the live version until "Cập nhật".
+            try {
+                lesson.setPendingSlideDescriptionJson(
+                        mapper.writeValueAsString(new PendingSlideDesc(request.slideDescription(), pages)));
+            } catch (JsonProcessingException e) {
+                throw new IllegalStateException(e);
+            }
+            return new SlideDescriptionView(request.slideDescription(), pages);
+        }
+        lesson.setSlideDescription(request.slideDescription());
+        slideDescDao.deleteByLesson(lesson.getId());
+        for (var p : pages) {
+            SlidePageDescription desc = new SlidePageDescription();
+            desc.setId(UUID.randomUUID().toString());
+            desc.setLessonId(lesson.getId());
+            desc.setPage(p.page());
+            desc.setTitle(p.title());
+            desc.setContent(p.content());
+            desc.setExample(p.example());
+            slideDescDao.persist(desc);
+        }
+        return getSlideDescription(lessonId);
+    }
+
+    /** A staged (not-yet-applied) slide description for a published lesson. */
+    private record PendingSlideDesc(String slideDescription, List<SlidePageDescView> pages) {
+    }
+
+    private java.util.Optional<PendingSlideDesc> pendingSlideDesc(Lesson lesson) {
+        if (lesson.getPendingSlideDescriptionJson() == null) {
+            return java.util.Optional.empty();
+        }
+        try {
+            return java.util.Optional.of(mapper.readValue(lesson.getPendingSlideDescriptionJson(), PendingSlideDesc.class));
+        } catch (Exception e) {
+            return java.util.Optional.empty();
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SlideDescriptionView generateSlideDescription(String lessonId) {
+        Lesson lesson = access.lessonForLecturer(lessonId);
+        List<String> pageTexts = storage.pageTexts(lesson.getSlidePath());
+        if (pageTexts.isEmpty()) {
+            throw new BusinessRuleException("Bài chưa có slide PDF để tạo mô tả.");
+        }
+        var generated = descriptionGenerator.generate(lesson.getTitle(), pageTexts)
+                .orElseThrow(() -> new BusinessRuleException("Không thể tạo mô tả bằng AI. Hãy kiểm tra cấu hình AI hoặc thử lại sau."));
+        List<SlidePageDescView> pages = generated.pages().stream()
+                .map(p -> new SlidePageDescView(p.page(), p.title(), p.content(), p.example()))
+                .toList();
+        return new SlideDescriptionView(generated.summary(), pages);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<VideoChapterView> getVideoChapters(String referenceId) {
+        ReferenceItem ref = referenceDao.findById(referenceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu."));
+        access.lessonForStaff(ref.getLessonId());
+        return videoChapterDao.findByReference(referenceId).stream()
+                .map(c -> new VideoChapterView(c.getId(), c.getStartSeconds(), c.getTitle(), c.getContent())).toList();
+    }
+
+    @Override
+    @Transactional
+    public List<VideoChapterView> updateVideoChapters(String referenceId, List<VideoChapterRequest> chapters) {
+        ReferenceItem ref = referenceDao.findById(referenceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu."));
+        access.lessonForLecturer(ref.getLessonId());
+        videoChapterDao.deleteByReference(referenceId);
+        if (chapters != null) {
+            for (var ch : chapters) {
+                VideoChapter vc = new VideoChapter();
+                vc.setId(UUID.randomUUID().toString());
+                vc.setReferenceId(referenceId);
+                vc.setStartSeconds(ch.startSeconds());
+                vc.setTitle(ch.title());
+                vc.setContent(ch.content());
+                videoChapterDao.persist(vc);
+            }
+        }
+        return getVideoChapters(referenceId);
     }
 }

@@ -24,6 +24,10 @@ import vn.edu.vju.lms.wrapper.LessonWrappers.LinkRequest;
 import vn.edu.vju.lms.wrapper.LessonWrappers.OrderRequest;
 import vn.edu.vju.lms.wrapper.LessonWrappers.PendingChanges;
 import vn.edu.vju.lms.wrapper.LessonWrappers.ReferenceView;
+import vn.edu.vju.lms.wrapper.LessonWrappers.SlideDescriptionRequest;
+import vn.edu.vju.lms.wrapper.LessonWrappers.SlideDescriptionView;
+import vn.edu.vju.lms.wrapper.LessonWrappers.VideoChapterRequest;
+import vn.edu.vju.lms.wrapper.LessonWrappers.VideoChapterView;
 import vn.edu.vju.lms.wrapper.StudyWrappers.CourseOutline;
 import vn.edu.vju.lms.wrapper.StudyWrappers.StudentLesson;
 
@@ -113,4 +117,31 @@ public interface LessonRest {
     @PreAuthorize(LECTURER)
     @GetMapping("/lessons/{lessonId}/preview")
     ResponseEntity<StudentLesson> previewLesson(@PathVariable String lessonId);
+
+    @Operation(summary = "Lấy mô tả slide của bài học")
+    @PreAuthorize(STAFF)
+    @GetMapping("/lessons/{lessonId}/slide-description")
+    ResponseEntity<SlideDescriptionView> getSlideDescription(@PathVariable String lessonId);
+
+    @Operation(summary = "Cập nhật mô tả slide (tóm tắt chung + mô tả từng trang)")
+    @PreAuthorize(LECTURER)
+    @PutMapping("/lessons/{lessonId}/slide-description")
+    ResponseEntity<SlideDescriptionView> updateSlideDescription(@PathVariable String lessonId,
+            @Valid @RequestBody SlideDescriptionRequest request);
+
+    @Operation(summary = "Tạo mô tả slide bằng AI từ nội dung slide")
+    @PreAuthorize(LECTURER)
+    @PostMapping("/lessons/{lessonId}/slide-description/ai-generate")
+    ResponseEntity<SlideDescriptionView> generateSlideDescription(@PathVariable String lessonId);
+
+    @Operation(summary = "Lấy danh sách chương video")
+    @PreAuthorize(STAFF)
+    @GetMapping("/references/{referenceId}/chapters")
+    ResponseEntity<List<VideoChapterView>> getVideoChapters(@PathVariable String referenceId);
+
+    @Operation(summary = "Cập nhật danh sách chương video")
+    @PreAuthorize(LECTURER)
+    @PutMapping("/references/{referenceId}/chapters")
+    ResponseEntity<List<VideoChapterView>> updateVideoChapters(@PathVariable String referenceId,
+            @Valid @RequestBody List<VideoChapterRequest> chapters);
 }

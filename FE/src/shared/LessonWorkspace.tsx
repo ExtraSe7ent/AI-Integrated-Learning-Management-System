@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronDown, ChevronRight, Download, Eye, FileText, GripVertical, Link2, MessageSquarePlus, Plus, Trash2, Upload } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Eye, FileText, GripVertical, Link2, MessageSquarePlus, PanelRightClose, PanelRightOpen, Plus, Trash2, Upload } from "lucide-react";
 import { lessonApi } from "../api/endpoints";
 import { openFile } from "../api/client";
 import type { FeedbackView, LessonDetail, LessonItem, PendingChanges, QuestionView, ReferenceView } from "../api/types";
 import { CauHoi } from "../Giangvien/CauHoi";
 import { useAccount } from "./AccountProvider";
+import { SlideDescriptionPanel, VideoDescriptionPanel } from "./DescriptionPanel";
 import { FeedbackDetail, FeedbackRow, needsLeader, openRevised } from "./Feedback";
+import { SlideDescriptionEditor } from "./SlideDescriptionEditor";
 import { SlideViewer } from "./SlideViewer";
+import { VideoDescriptionEditor } from "./VideoDescriptionEditor";
 import { Confirm, Empty, Field, Loading, Modal, Tabs, useAction, useLoad, useToast } from "./UI";
 import { bytes, date, lastAccess } from "./format";
 import { AddVideo } from "./AddVideo";
@@ -32,6 +35,7 @@ export function LessonWorkspace({ courseId, side }: { courseId: string; side: Si
   const detail = useLoad(() => (lessonId ? lessonApi.detail(lessonId) : Promise.resolve(undefined)), [lessonId]);
   const feedback = useLoad(() => (lessonId ? lessonApi.feedback(lessonId) : Promise.resolve([] as FeedbackView[])), [lessonId]);
   const [panel, setPanel] = useState<"lessons" | "feedback">(params.get("gopy") ? "feedback" : "lessons");
+  const [sideOpen, setSideOpen] = useState(true);
   const [adding, setAdding] = useState(false);
   const [updating, setUpdating] = useState<PendingChanges>();
   const [composing, setComposing] = useState<Target>();
@@ -109,7 +113,7 @@ export function LessonWorkspace({ courseId, side }: { courseId: string; side: Si
   );
 
   return (
-    <div className="course-page">
+    <div className={`course-page ${sideOpen ? "" : "side-collapsed"}`}>
       <section className="main-col">
         {lessons.data.length === 0 ? (
           <Empty title="Khóa học này chưa có bài học nào">
@@ -187,34 +191,61 @@ export function LessonWorkspace({ courseId, side }: { courseId: string; side: Si
         )}
       </section>
 
-      <aside className="side-col">
-        <div className="tabs" style={{ marginBottom: 0, padding: "0 8px" }}>
-          <button className={panel === "lessons" ? "on" : ""} onClick={() => setPanel("lessons")}>
-            Bài học
+      {sideOpen ? (
+        <aside className="side-col">
+          <div className="side-col-header">
+            <div className="tabs" style={{ marginBottom: 0, flex: 1 }}>
+              <button className={panel === "lessons" ? "on" : ""} onClick={() => setPanel("lessons")}>
+                Bài học
+              </button>
+              <button className={panel === "feedback" ? "on" : ""} onClick={() => setPanel("feedback")}>
+                Góp ý <span className="num">{(feedback.data ?? []).filter((f) => f.status !== "CLOSED").length}</span>
+              </button>
+            </div>
+            <button className="btn ghost sm" onClick={() => setSideOpen(false)} title="Thu gọn">
+              <PanelRightClose size={16} /> Thu gọn
+            </button>
+          </div>
+          {panel === "lessons" ? (
+            <LessonList
+              courseId={courseId}
+              lessons={lessons.data}
+              selected={lessonId}
+              editable={lecturer}
+              onSelect={(id) => set({ bai: id, gopy: undefined })}
+              onAdd={() => setAdding(true)}
+              onReordered={lessons.reload}
+            />
+          ) : (
+            <FeedbackPanel
+              items={feedback.data ?? []}
+              side={side}
+              courseId={courseId}
+              onOpen={setOpenFeedback}
+            />
+          )}
+        </aside>
+      ) : (
+        <aside className="side-col mini">
+          <button className="side-expand-btn" onClick={() => setSideOpen(true)} title="Mở panel bài học">
+            <PanelRightOpen size={16} />
           </button>
-          <button className={panel === "feedback" ? "on" : ""} onClick={() => setPanel("feedback")}>
-            Góp ý <span className="num">{(feedback.data ?? []).filter((f) => f.status !== "CLOSED").length}</span>
-          </button>
-        </div>
-        {panel === "lessons" ? (
-          <LessonList
-            courseId={courseId}
-            lessons={lessons.data}
-            selected={lessonId}
-            editable={lecturer}
-            onSelect={(id) => set({ bai: id, gopy: undefined })}
-            onAdd={() => setAdding(true)}
-            onReordered={lessons.reload}
-          />
-        ) : (
-          <FeedbackPanel
-            items={feedback.data ?? []}
-            side={side}
-            courseId={courseId}
-            onOpen={setOpenFeedback}
-          />
-        )}
-      </aside>
+          {lessons.data.map((l, i) => (
+            <button
+              key={l.id}
+              className={`side-mini-dot ${l.id === lessonId ? "active" : ""}`}
+              onClick={() => set({ bai: l.id, gopy: undefined })}
+              title={l.title}
+            >
+              <span className={`dot ${l.status === "PUBLISHED" ? "green" : ""}`} />
+              <span>{i + 1}</span>
+            </button>
+          ))}
+          {lecturer && (
+            <button className="side-mini-dot add" onClick={() => setAdding(true)} title="Thêm bài học">+</button>
+          )}
+        </aside>
+      )}
 
       {adding && (
         <AddLesson
@@ -423,6 +454,7 @@ function useUpload(onFile: (file: File) => void, accept: string) {
 
 function SlideTab({ d, side, onChanged, onPage, onFeedback }: { d: LessonDetail; side: Side; onChanged: () => void; onPage: (p: number) => void; onFeedback: () => void }) {
   const { run, busy } = useAction();
+  const [editorPage, setEditorPage] = useState(1);
   const upload = useUpload(async (file) => {
     if (file.size > 50 * 1024 * 1024) {
       await run(() => Promise.reject(new Error("Tệp vượt quá dung lượng cho phép (tối đa 50 MB).")));
@@ -460,7 +492,8 @@ function SlideTab({ d, side, onChanged, onPage, onFeedback }: { d: LessonDetail;
       <SlideViewer
         key={shown.url}
         slide={shown}
-        onPageChange={onPage}
+        controlledPage={editorPage}
+        onPageChange={(p) => { onPage(p); setEditorPage(p); }}
         title={shown.fileName}
         actions={
           lecturer ? (
@@ -471,6 +504,19 @@ function SlideTab({ d, side, onChanged, onPage, onFeedback }: { d: LessonDetail;
             <button className="btn sm" onClick={onFeedback}>
               <MessageSquarePlus size={14} /> Góp ý trang này
             </button>
+          )
+        }
+        description={
+          lecturer ? (
+            <SlideDescriptionEditor
+              lessonId={d.lesson.id}
+              totalPages={shown.pages ?? 0}
+              currentPage={editorPage}
+              onPageSelect={setEditorPage}
+              onSaved={onChanged}
+            />
+          ) : (
+            <SlideDescriptionReadonly lessonId={d.lesson.id} currentPage={editorPage} totalPages={shown.pages ?? 0} />
           )
         }
       />
@@ -580,8 +626,22 @@ function VideoTab({ d, side, onChanged, onFeedback }: { d: LessonDetail; side: S
       )}
       {watching?.video && (
         <Modal title={watching.title} onClose={() => setWatching(undefined)} wide>
-          <div className="mt-s"><VideoPlayer video={watching.video} /></div>
-          {watching.video.description && <p className="mt-s">{watching.video.description}</p>}
+          <div className="video-desc-wrap mt-s">
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <VideoPlayer video={watching.video} />
+            </div>
+            {lecturer ? (
+              <div className="desc-panel" style={{ width: 340, flexShrink: 0, borderLeft: "1px solid var(--line)", overflowY: "auto", maxHeight: 600 }}>
+                <VideoDescriptionEditor
+                  referenceId={watching.id}
+                  chapters={watching.video.streamUrl ? [] : []}
+                  onSaved={onChanged}
+                />
+              </div>
+            ) : (
+              <VideoChapterReadonly referenceId={watching.id} />
+            )}
+          </div>
         </Modal>
       )}
       {removing && (
@@ -861,6 +921,26 @@ function AddLesson({ courseId, onClose, onCreated }: { courseId: string; onClose
         </button>
       </div>
     </Modal>
+  );
+}
+
+function SlideDescriptionReadonly({ lessonId, currentPage, totalPages }: { lessonId: string; currentPage: number; totalPages: number }) {
+  const { data } = useLoad(() => lessonApi.getSlideDescription(lessonId), [lessonId]);
+  if (!data) return null;
+  const hasSummary = data.slideDescription && data.slideDescription.trim().length > 0;
+  const hasPages = data.pages && data.pages.length > 0;
+  if (!hasSummary && !hasPages) return null;
+  return <SlideDescriptionPanel summary={data.slideDescription} pages={data.pages} currentPage={currentPage} totalPages={totalPages} />;
+}
+
+function VideoChapterReadonly({ referenceId }: { referenceId: string }) {
+  const { data } = useLoad(() => lessonApi.getVideoChapters(referenceId), [referenceId]);
+  if (!data || data.length === 0) return null;
+  return (
+    <VideoDescriptionPanel
+      chapters={data.map((c) => ({ referenceId, startSeconds: c.startSeconds, title: c.title, content: c.content }))}
+      currentSeconds={0}
+    />
   );
 }
 

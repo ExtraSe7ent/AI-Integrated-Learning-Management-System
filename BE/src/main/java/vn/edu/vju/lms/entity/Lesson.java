@@ -61,4 +61,13 @@ public class Lesson {
     private String postTitle;
 
     private Integer postDurationMinutes;
+
+    @Column(length = 4000)
+    private String slideDescription;
+
+    @Column(columnDefinition = "TEXT")
+    private String pendingSlideDescriptionJson;
+
+    @Column(columnDefinition = "TEXT")
+    private String pendingScheduleJson;
 }
