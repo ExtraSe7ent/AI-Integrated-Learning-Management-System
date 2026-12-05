@@ -14,6 +14,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 export function SlideViewer({
   slide,
   startPage = 1,
+  controlledPage,
   onPage,
   onPageChange,
   finished,
@@ -23,6 +24,7 @@ export function SlideViewer({
 }: {
   slide: SlideInfo;
   startPage?: number;
+  controlledPage?: number;
   onPage?: (page: number) => void;
   onPageChange?: (page: number) => void;
   finished?: boolean;
@@ -109,6 +111,12 @@ export function SlideViewer({
       onPage?.(n);
     }
   }, [doc, onPage, onPageChange]);
+
+  useEffect(() => {
+    if (controlledPage && controlledPage !== page && doc && controlledPage >= 1 && controlledPage <= doc.numPages) {
+      goTo(controlledPage);
+    }
+  }, [controlledPage]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {

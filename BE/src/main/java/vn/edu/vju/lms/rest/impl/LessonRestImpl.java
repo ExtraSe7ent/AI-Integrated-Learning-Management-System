@@ -16,6 +16,10 @@ import vn.edu.vju.lms.wrapper.LessonWrappers.LinkRequest;
 import vn.edu.vju.lms.wrapper.LessonWrappers.OrderRequest;
 import vn.edu.vju.lms.wrapper.LessonWrappers.PendingChanges;
 import vn.edu.vju.lms.wrapper.LessonWrappers.ReferenceView;
+import vn.edu.vju.lms.wrapper.LessonWrappers.SlideDescriptionRequest;
+import vn.edu.vju.lms.wrapper.LessonWrappers.SlideDescriptionView;
+import vn.edu.vju.lms.wrapper.LessonWrappers.VideoChapterRequest;
+import vn.edu.vju.lms.wrapper.LessonWrappers.VideoChapterView;
 import vn.edu.vju.lms.wrapper.StudyWrappers.CourseOutline;
 import vn.edu.vju.lms.wrapper.StudyWrappers.StudentLesson;
 
@@ -109,5 +113,30 @@ public class LessonRestImpl implements LessonRest {
     @Override
     public ResponseEntity<StudentLesson> previewLesson(String lessonId) {
         return ResponseEntity.ok(study.previewLesson(lessonId));
+    }
+
+    @Override
+    public ResponseEntity<SlideDescriptionView> getSlideDescription(String lessonId) {
+        return ResponseEntity.ok(service.getSlideDescription(lessonId));
+    }
+
+    @Override
+    public ResponseEntity<SlideDescriptionView> updateSlideDescription(String lessonId, SlideDescriptionRequest request) {
+        return ResponseEntity.ok(service.updateSlideDescription(lessonId, request));
+    }
+
+    @Override
+    public ResponseEntity<SlideDescriptionView> generateSlideDescription(String lessonId) {
+        return ResponseEntity.ok(service.generateSlideDescription(lessonId));
+    }
+
+    @Override
+    public ResponseEntity<List<VideoChapterView>> getVideoChapters(String referenceId) {
+        return ResponseEntity.ok(service.getVideoChapters(referenceId));
+    }
+
+    @Override
+    public ResponseEntity<List<VideoChapterView>> updateVideoChapters(String referenceId, List<VideoChapterRequest> chapters) {
+        return ResponseEntity.ok(service.updateVideoChapters(referenceId, chapters));
     }
 }

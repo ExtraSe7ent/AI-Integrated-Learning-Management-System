@@ -9,6 +9,10 @@ import vn.edu.vju.lms.wrapper.LessonWrappers.LessonStudentRow;
 import vn.edu.vju.lms.wrapper.LessonWrappers.LinkRequest;
 import vn.edu.vju.lms.wrapper.LessonWrappers.PendingChanges;
 import vn.edu.vju.lms.wrapper.LessonWrappers.ReferenceView;
+import vn.edu.vju.lms.wrapper.LessonWrappers.SlideDescriptionRequest;
+import vn.edu.vju.lms.wrapper.LessonWrappers.SlideDescriptionView;
+import vn.edu.vju.lms.wrapper.LessonWrappers.VideoChapterRequest;
+import vn.edu.vju.lms.wrapper.LessonWrappers.VideoChapterView;
 
 /**
  * Bài học, slide và tài liệu tham khảo (mục 3.3, 3.4, 3.6). Changes to a published lesson wait as pending changes
@@ -50,4 +54,14 @@ public interface LessonService {
     FileDownload slideFile(String lessonId, boolean pending);
 
     FileDownload referenceFile(String referenceId);
+
+    SlideDescriptionView getSlideDescription(String lessonId);
+
+    SlideDescriptionView updateSlideDescription(String lessonId, SlideDescriptionRequest request);
+
+    SlideDescriptionView generateSlideDescription(String lessonId);
+
+    List<VideoChapterView> getVideoChapters(String referenceId);
+
+    List<VideoChapterView> updateVideoChapters(String referenceId, List<VideoChapterRequest> chapters);
 }
