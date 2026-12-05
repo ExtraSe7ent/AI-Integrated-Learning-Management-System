@@ -1,4 +1,4 @@
-# VJU Learning — AI-Integrated Learning Management System
+# VJU Learning - AI-Integrated Learning Management System
 
 An AI-integrated **Flipped Classroom Learning Management System (LMS)** designed to support the full **before-class, in-class, and after-class** learning cycle. The platform combines role-based academic management with grounded RAG tutoring, automated study aids, AI-assisted grading, and a remote **Model Context Protocol (MCP)** server for connecting external AI assistants (Claude, ChatGPT, and Gemini).
 
