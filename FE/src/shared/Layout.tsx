@@ -24,7 +24,7 @@ import type { NotificationList, Role } from "../api/types";
 import { ROLE_HOME, useAccount } from "./AccountProvider";
 import { ChatFab } from "./ChatWidget";
 import { Field, Modal, useAction } from "./UI";
-import { ago, initials } from "./format";
+import { initials } from "./format";
 
 type NavItem = { to: string; label: string; icon: ReactNode; count?: number };
 
