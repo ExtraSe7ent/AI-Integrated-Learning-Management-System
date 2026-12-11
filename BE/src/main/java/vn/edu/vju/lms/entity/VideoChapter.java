@@ -27,4 +27,7 @@ public class VideoChapter {
 
     @Column(length = 4000)
     private String content;
+
+    @Column(length = 4000)
+    private String example;
 }

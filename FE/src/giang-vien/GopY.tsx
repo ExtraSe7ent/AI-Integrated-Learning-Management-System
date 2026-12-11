@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 import { feedbackApi, lessonApi } from "../api/endpoints";
 import { useAccount } from "../shared/AccountProvider";
 import { FeedbackDetail, feedbackLabel } from "../shared/Feedback";
-import { Empty, Loading, Tabs, useLoad } from "../shared/UI";
+import { Empty, Loading, useLoad } from "../shared/UI";
 import { dateTime } from "../shared/format";
 
 type Tab = "TODO" | "WAITING" | "CLOSED";
@@ -16,6 +16,7 @@ export function GopYHocLieu() {
   const navigate = useNavigate();
   const { account } = useAccount();
   const [tab, setTab] = useState<Tab>("TODO");
+  const [q, setQ] = useState("");
   const box = useLoad(() => feedbackApi.box(courseId, tab), [courseId, tab]);
   const open = params.get("id");
   const lessons = useLoad(() => lessonApi.list(courseId), [courseId]);
@@ -31,6 +32,8 @@ export function GopYHocLieu() {
 
   if (!box.data) return <Loading error={box.error} />;
   const course = box.data.items[0];
+  const needle = q.trim().toLowerCase();
+  const items = box.data.items.filter((f) => !needle || `${f.targetLabel} ${f.lessonTitle} ${f.content}`.toLowerCase().includes(needle));
   return (
     <>
       <div className="crumbs">
@@ -40,17 +43,28 @@ export function GopYHocLieu() {
       <div className="page-head">
         <h1>Góp ý học liệu</h1>
       </div>
-      <Tabs<Tab>
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { key: "TODO", label: "Cần xử lý", count: box.data.todo },
-          { key: "WAITING", label: "Đang chờ trưởng nhóm", count: box.data.waiting },
-          { key: "CLOSED", label: "Đã đóng", count: box.data.closed },
-        ]}
-      />
+      <div className="filters">
+        <div className="pill-tabs" role="tablist">
+          {(
+            [
+              ["TODO", "Cần xử lý", box.data.todo],
+              ["WAITING", "Đang chờ trưởng nhóm", box.data.waiting],
+              ["CLOSED", "Đã đóng", box.data.closed],
+            ] as const
+          ).map(([key, label, n]) => (
+            <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? "on" : ""} onClick={() => setTab(key)}>
+              {label} <span className="num">{n}</span>
+            </button>
+          ))}
+        </div>
+        <span className="grow" />
+        <div className="search">
+          <Search size={15} />
+          <input className="input" placeholder="Tìm góp ý…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Tìm góp ý" />
+        </div>
+      </div>
       <div className="card flat">
-        {box.data.items.length === 0 ? (
+        {items.length === 0 ? (
           <Empty title="Không có góp ý nào" />
         ) : (
           <table className="table">
@@ -60,25 +74,25 @@ export function GopYHocLieu() {
                 <th>Bài học</th>
                 <th>Gửi lúc</th>
                 <th>Trạng thái</th>
-                <th />
+                <th>Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              {box.data.items.map((f) => {
+              {items.map((f) => {
                 const label = feedbackLabel(f, "lecturer");
                 return (
                   <tr key={f.id} className="click" onClick={() => setParams({ id: f.id })}>
                     <td>
-                      <div className="strong">{f.targetLabel}</div>
-                      <div className="small muted">{f.content.slice(0, 80)}</div>
+                      <div className="cell-strong">{f.targetLabel}</div>
+                      <div className="small-13 muted">{f.content.slice(0, 80)}</div>
                     </td>
                     <td>{f.lessonTitle}</td>
                     <td>{dateTime(f.createdAt)}</td>
                     <td>
-                      <span className={`badge ${label.tone}`}>{label.text}</span>
+                      <span className={`tag ${label.tone === "green" ? "green" : label.tone === "amber" ? "amber" : label.tone === "red" ? "red" : "gray"}`}>{label.text}</span>
                     </td>
                     <td>
-                      <button className="btn sm">{tab === "TODO" ? "Xử lý" : "Xem"}</button>
+                      <button className="link underline">{tab === "TODO" ? "Xử lý" : "Xem"}</button>
                     </td>
                   </tr>
                 );

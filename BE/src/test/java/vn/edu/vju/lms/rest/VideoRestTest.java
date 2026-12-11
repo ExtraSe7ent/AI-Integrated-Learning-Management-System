@@ -140,6 +140,31 @@ class VideoRestTest extends AbstractApiTest {
     }
 
     @Test
+    void lecturerSavesTheVideoDescriptionWithSummaryAndExamples() throws Exception {
+        String lesson = cse301Lesson(3);
+        String ref = postAs(LECTURER, "/api/lessons/" + lesson + "/references/video",
+                Map.of("url", "https://www.youtube.com/watch?v=-MTSQjw5DrM", "title", "Mã trạng thái HTTP", "durationSeconds", 520))
+                .path("id").asText();
+        JsonNode empty = getAs(LECTURER, "/api/references/" + ref + "/video-description");
+        assertThat(empty.path("durationSeconds").asInt()).isEqualTo(520);
+        assertThat(empty.path("chapters")).isEmpty();
+
+        JsonNode saved = call(LECTURER, org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .put("/api/references/" + ref + "/video-description").contentType(JSON)
+                .content(json(Map.of("summary", "Ý nghĩa các nhóm mã trạng thái.", "chapters", java.util.List.of(
+                        Map.of("startSeconds", 0, "title", "Mở đầu", "content", "Vì sao cần mã trạng thái.", "example", "200 OK"),
+                        Map.of("startSeconds", 150, "title", "Nhóm 4xx", "content", "Lỗi phía client.", "example", "404 Not Found"))))));
+        assertThat(saved.path("summary").asText()).isEqualTo("Ý nghĩa các nhóm mã trạng thái.");
+        assertThat(saved.path("chapters")).hasSize(2);
+        assertThat(saved.path("chapters").get(1).path("example").asText()).isEqualTo("404 Not Found");
+        assertThat(getAs(LECTURER, "/api/references/" + ref + "/chapters").get(1).path("startSeconds").asInt()).isEqualTo(150);
+
+        // Without an AI key the draft cannot be made; the lecturer is told so instead of getting an empty draft.
+        mvc.perform(post("/api/references/" + ref + "/video-description/ai-generate").headers(auth(LECTURER)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void aVideoAddedToAPublishedLessonWaitsForUpdate() throws Exception {
         String lesson = cse301Lesson(2);
         JsonNode added = postAs(LECTURER, "/api/lessons/" + lesson + "/references/video",

@@ -28,6 +28,8 @@ import vn.edu.vju.lms.wrapper.LessonWrappers.SlideDescriptionRequest;
 import vn.edu.vju.lms.wrapper.LessonWrappers.SlideDescriptionView;
 import vn.edu.vju.lms.wrapper.LessonWrappers.VideoChapterRequest;
 import vn.edu.vju.lms.wrapper.LessonWrappers.VideoChapterView;
+import vn.edu.vju.lms.wrapper.LessonWrappers.VideoDescriptionRequest;
+import vn.edu.vju.lms.wrapper.LessonWrappers.VideoDescriptionView;
 import vn.edu.vju.lms.wrapper.StudyWrappers.CourseOutline;
 import vn.edu.vju.lms.wrapper.StudyWrappers.StudentLesson;
 
@@ -138,6 +140,22 @@ public interface LessonRest {
     @PreAuthorize(STAFF)
     @GetMapping("/references/{referenceId}/chapters")
     ResponseEntity<List<VideoChapterView>> getVideoChapters(@PathVariable String referenceId);
+
+    @Operation(summary = "Lấy mô tả video: tóm tắt chung và nội dung, ví dụ từng phần")
+    @PreAuthorize(STAFF)
+    @GetMapping("/references/{referenceId}/video-description")
+    ResponseEntity<VideoDescriptionView> getVideoDescription(@PathVariable String referenceId);
+
+    @Operation(summary = "Lưu mô tả video (tóm tắt chung + từng phần)")
+    @PreAuthorize(LECTURER)
+    @PutMapping("/references/{referenceId}/video-description")
+    ResponseEntity<VideoDescriptionView> updateVideoDescription(@PathVariable String referenceId,
+            @Valid @RequestBody VideoDescriptionRequest request);
+
+    @Operation(summary = "Soạn nháp mô tả video bằng AI (chưa lưu, giảng viên duyệt rồi mới lưu)")
+    @PreAuthorize(LECTURER)
+    @PostMapping("/references/{referenceId}/video-description/ai-generate")
+    ResponseEntity<VideoDescriptionView> generateVideoDescription(@PathVariable String referenceId);
 
     @Operation(summary = "Cập nhật danh sách chương video")
     @PreAuthorize(LECTURER)

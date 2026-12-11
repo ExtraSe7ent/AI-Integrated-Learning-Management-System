@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import QRCode from "qrcode";
-import { ChevronRight, Clock, Copy, Download, Pencil, Play, Plus, Sparkles, Square, Trash2, X } from "lucide-react";
+import { Check, ChevronRight, Clock, Copy, Download, GripVertical, Info, Pencil, Play, Plus, Sparkles, Square, Trash2, X } from "lucide-react";
 import { lecturerApi, lessonApi, liveApi } from "../api/endpoints";
-import type { LiveHostView, LiveQuestionView, LiveType } from "../api/types";
+import type { LiveHostView, LiveQuestionView, LiveResultView, LiveType } from "../api/types";
 import { download } from "../shared/excel";
-import { Empty, Field, Loading, Modal, StatusBadge, Tabs, useAction, useLoad, useToast } from "../shared/UI";
-import { date, letters, num, time } from "../shared/format";
+import { Empty, Field, Loading, Modal, StatusBadge, useAction, useLoad, useToast } from "../shared/UI";
+import { date, initials, letters, num, time } from "../shared/format";
 import { TYPE_LABEL } from "../shared/Quiz";
 
 const spaced = (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`;
@@ -119,9 +119,10 @@ export function TaoPhien() {
   const [courseId, setCourseId] = useState("");
   const lessons = useLoad(() => (courseId ? lessonApi.list(courseId) : Promise.resolve([])), [courseId]);
   const [lessonId, setLessonId] = useState("");
-  const [title, setTitle] = useState("");
   const [questions, setQuestions] = useState<Draft[]>([]);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<number>();
+  const [dragging, setDragging] = useState<number>();
   const [aiOpen, setAiOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<Draft[]>([]);
   const [editingSuggestion, setEditingSuggestion] = useState<Draft>();
@@ -134,13 +135,32 @@ export function TaoPhien() {
         <Link to="/giang-vien/lop-truc-tiep">Hỏi trên lớp</Link> <ChevronRight size={13} /> Tạo phiên
       </div>
       <div className="page-head">
-        <div>
-          <h1>Tạo phiên mới</h1>
-          <p>Hệ thống cấp mã 6 số để sinh viên tham gia. Bạn bấm "Bắt đầu phiên" khi sẵn sàng.</p>
+        <h1>Tạo phiên mới</h1>
+        <div className="row">
+          <button className="btn" onClick={() => navigate("/giang-vien/lop-truc-tiep")}>
+            Hủy
+          </button>
+          <button
+            className="btn primary"
+            disabled={busy || !lessonId || questions.length === 0}
+            onClick={async () => {
+              const created = await run(() => liveApi.create({ courseId, lessonId, questions }), "Đã tạo phiên");
+              if (created) navigate(`/giang-vien/lop-truc-tiep/${created.session.id}`, { replace: true });
+            }}
+          >
+            Tạo phiên
+          </button>
         </div>
       </div>
-      <div className="card">
-        <div className="grid-3">
+      <div className="info-banner">
+        <Info size={16} />
+        <div>
+          <strong>Sau khi tạo phiên</strong>
+          <span>Hệ thống cấp một mã gồm 6 số. Sinh viên nhập mã này để tham gia. Bạn bấm "Bắt đầu phiên" khi sẵn sàng.</span>
+        </div>
+      </div>
+      <div className="live-form">
+        <div className="live-form-fields">
           <Field label="Khóa học">
             <select
               className="select"
@@ -168,9 +188,6 @@ export function TaoPhien() {
               ))}
             </select>
           </Field>
-          <Field label="Tên phiên (không bắt buộc)">
-            <input className="input" value={title} placeholder="Ví dụ: Ôn tập chương 3" onChange={(e) => setTitle(e.target.value)} />
-          </Field>
         </div>
       </div>
       {lessonId && (
@@ -181,7 +198,7 @@ export function TaoPhien() {
               <button className="btn" disabled={busy} onClick={() => setAiOpen(true)}>
                 <Sparkles size={15} /> Tạo bằng AI
               </button>
-              <button className="btn primary" onClick={() => setAdding(true)}>
+              <button className="btn" onClick={() => setAdding(true)}>
                 <Plus size={15} /> Thêm câu hỏi
               </button>
             </div>
@@ -238,52 +255,72 @@ export function TaoPhien() {
             ),
           )}
           {questions.length === 0 && suggestions.length === 0 && !adding && (
-            <div className="notice amber">Phiên chưa có câu hỏi nào. Thêm ít nhất 1 câu hỏi để tạo phiên.</div>
+            <div className="empty-dashed">
+              <strong>Phiên chưa có câu hỏi nào</strong>
+              <span>Thêm ít nhất 1 câu hỏi để tạo phiên.</span>
+            </div>
           )}
-          <div className="card flat">
-            {questions.map((q, i) => (
-              <div key={i} className="list-item">
-                <span className="pos" style={{ width: 26, height: 26, borderRadius: "50%", background: "var(--sand)", display: "grid", placeItems: "center" }}>
-                  {i + 1}
-                </span>
-                <div className="grow">
-                  <div className="strong">{q.content}</div>
-                  <div className="small muted">
-                    {TYPE_LABEL[q.type]} · Đáp án đúng:{" "}
-                    {q.type === "FILL" ? q.correct.join(", ") : q.correct.map((c) => `${letters[Number(c)]}. ${q.options?.[Number(c)]}`).join(", ")}
+          {questions.length > 0 && (
+            <div className="live-qlist">
+              {questions.map((q, i) =>
+                editing === i ? (
+                  <LiveQuestionForm
+                    key={i}
+                    initial={q}
+                    saveLabel="Lưu thay đổi"
+                    onCancel={() => setEditing(undefined)}
+                    onSave={(next) => {
+                      setQuestions((list) => list.map((x, k) => (k === i ? next : x)));
+                      setEditing(undefined);
+                    }}
+                  />
+                ) : (
+                  <div
+                    key={i}
+                    className={`live-qrow ${dragging === i ? "dragging" : ""}`}
+                    draggable
+                    onDragStart={() => setDragging(i)}
+                    onDragEnd={() => setDragging(undefined)}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (dragging === undefined || dragging === i) return;
+                      setQuestions((list) => {
+                        const next = [...list];
+                        const [moved] = next.splice(dragging, 1);
+                        next.splice(i, 0, moved);
+                        return next;
+                      });
+                      setDragging(i);
+                    }}
+                  >
+                    <GripVertical size={16} className="grip" aria-label="Kéo để đổi thứ tự" />
+                    <span className="num">{i + 1}</span>
+                    <div className="grow">
+                      <div className="strong">{q.content}</div>
+                      <div className="small-13 muted">
+                        {TYPE_LABEL[q.type]} · Đáp án đúng:{" "}
+                        {q.type === "FILL" ? q.correct.join(", ") : q.correct.map((c) => q.options?.[Number(c)]).join(", ")}
+                      </div>
+                    </div>
+                    <span className="tag gray">
+                      <Clock size={12} /> {q.seconds} giây
+                    </span>
+                    <button className="btn sm" onClick={() => setEditing(i)}>
+                      Sửa
+                    </button>
+                    <button className="row-action" onClick={() => setQuestions((list) => list.filter((_, k) => k !== i))} aria-label="Xóa câu hỏi">
+                      <Trash2 size={16} />
+                    </button>
                   </div>
-                </div>
-                <span className="badge">
-                  <Clock size={12} /> {q.seconds} giây
-                </span>
-                <button className="btn ghost sm" onClick={() => setQuestions((list) => list.filter((_, k) => k !== i))} aria-label="Xóa câu hỏi">
-                  <Trash2 size={15} />
-                </button>
+                ),
+              )}
+              <div className="live-qfoot">
+                <Clock size={14} /> {questions.length} câu · tổng thời gian trả lời {duration(total)}
               </div>
-            ))}
-            {questions.length > 0 && (
-              <div className="list-item muted">
-                {questions.length} câu · tổng thời gian trả lời {duration(total)}
-              </div>
-            )}
-          </div>
+            </div>
+          )}
         </>
       )}
-      <div className="row mt" style={{ justifyContent: "flex-end" }}>
-        <button className="btn" onClick={() => navigate("/giang-vien/lop-truc-tiep")}>
-          Hủy
-        </button>
-        <button
-          className="btn primary"
-          disabled={busy || !lessonId || questions.length === 0}
-          onClick={async () => {
-            const created = await run(() => liveApi.create({ courseId, lessonId, title: title || undefined, questions }), "Đã tạo phiên");
-            if (created) navigate(`/giang-vien/lop-truc-tiep/${created.session.id}`, { replace: true });
-          }}
-        >
-          Tạo phiên
-        </button>
-      </div>
       {aiOpen && (
         <LiveAiDialog
           lessonId={lessonId}
@@ -558,82 +595,104 @@ export function DieuKhienPhien() {
       )}
 
       {(state.phase === "QUESTION" || state.phase === "REVEAL" || state.phase === "FINISHED") && q && (
-        <div className="grid-2" style={{ gridTemplateColumns: "1.6fr 1fr", alignItems: "start" }}>
-          <div className="card">
-            <div className="row between">
-              <span className="badge">
-                Câu {state.index + 1} / {state.total}
-              </span>
-              {state.phase === "QUESTION" ? (
-                <span className={`timer ${remaining < 5000 ? "red" : ""}`}>
-                  <Clock size={16} /> {Math.ceil(remaining / 1000)} giây
+        <>
+          <div className="live-progress" aria-label={`Câu ${state.index + 1} trên ${state.total}`}>
+            <span>
+              Câu {state.index + 1} / {state.total}
+            </span>
+            {Array.from({ length: state.total }, (_, i) => (
+              <i key={i} className={i <= state.index ? "done" : ""} />
+            ))}
+          </div>
+          <div className="live-grid">
+            <div className="card live-q">
+              <div className="row between">
+                <span className="tag red">
+                  Câu {state.index + 1} · {TYPE_LABEL[q.type]}
                 </span>
-              ) : (
-                <span className="badge red">{state.phase === "FINISHED" ? "Đã hết câu hỏi" : "Hết giờ"}</span>
-              )}
-            </div>
-            <h2 className="mt">{q.content}</h2>
-            {q.type === "FILL" ? (
-              <div className="stack mt">
-                <div className={`bar-row`}>
-                  <div className="bar correct">
-                    <span style={{ width: `${pct(stats?.optionCounts[0], stats?.answered)}%` }} />
-                    <em>Đúng ({q.correct.join(" / ")})</em>
-                  </div>
-                  <span className="small">
-                    {stats?.optionCounts[0] ?? 0} sinh viên · {pct(stats?.optionCounts[0], stats?.answered)}%
+                {state.phase === "QUESTION" ? (
+                  <span className={`live-timer ${remaining < 5000 ? "urgent" : ""}`}>
+                    <Clock size={20} /> <b>{clock(remaining)}</b> còn lại
                   </span>
-                </div>
-                <div className="bar-row">
-                  <div className="bar">
-                    <span style={{ width: `${pct(stats?.optionCounts[1], stats?.answered)}%` }} />
-                    <em>Sai</em>
-                  </div>
-                  <span className="small">{stats?.optionCounts[1] ?? 0} sinh viên</span>
-                </div>
+                ) : (
+                  <span className="tag gray">{state.phase === "FINISHED" ? "Đã hết câu hỏi" : "Hết giờ"}</span>
+                )}
               </div>
-            ) : (
-              (q.options ?? []).map((o, i) => {
+              <h2 className="live-q-title">{q.content}</h2>
+              <div className="live-time-bar">
+                <span style={{ width: `${state.phase === "QUESTION" ? Math.min(100, (remaining * 100) / (q.seconds * 1000)) : 0}%` }} />
+              </div>
+              {(q.type === "FILL" ? [`Đúng (${q.correct.join(" / ")})`, "Sai"] : (q.options ?? []).map((o) => o)).map((label, i) => {
                 const reveal = state.phase !== "QUESTION";
-                const right = q.correct.includes(String(i));
+                const right = q.type === "FILL" ? i === 0 : q.correct.includes(String(i));
+                const count = stats?.optionCounts[i] ?? 0;
                 return (
-                  <div key={i} className="bar-row">
-                    <div className={`bar ${reveal && right ? "correct" : ""}`}>
-                      <span style={{ width: `${pct(stats?.optionCounts[i], stats?.answered)}%` }} />
-                      <em>
-                        {letters[i]}. {o} {reveal && right ? "✓" : ""}
-                      </em>
+                  <div key={i} className="live-opt">
+                    <div className="live-opt-head">
+                      <span>
+                        {label}
+                        {reveal && right && (
+                          <span className="tag green">
+                            <Check size={12} /> Đáp án đúng
+                          </span>
+                        )}
+                      </span>
+                      <span className="small-13 muted">
+                        {count} sinh viên · {pct(count, stats?.answered)}%
+                      </span>
                     </div>
-                    <span className="small">
-                      {stats?.optionCounts[i] ?? 0} sinh viên · {pct(stats?.optionCounts[i], stats?.answered)}%
-                    </span>
+                    <div className={`live-opt-bar ${reveal && right ? "correct" : ""}`}>
+                      <span style={{ width: `${pct(count, stats?.answered)}%` }} />
+                    </div>
                   </div>
                 );
-              })
-            )}
-            <div className="row between mt">
-              <span className="muted">
-                Đã trả lời {stats?.answered ?? 0} / {stats?.participants ?? view.participants.length}
-              </span>
-              {state.phase !== "QUESTION" && stats && (
-                <span className="strong">Tỉ lệ trả lời đúng {pct(stats.correctCount, stats.participants)}%</span>
+              })}
+              {state.phase === "QUESTION" ? (
+                <p className="live-note">
+                  <Info size={14} /> Hệ thống tự chấm theo đáp án đúng bạn đã nhập. Hết giờ sẽ hiện đáp án đúng.
+                </p>
+              ) : (
+                <>
+                  {stats && <p className="live-note strong">Tỉ lệ trả lời đúng {pct(stats.correctCount, stats.participants)}%</p>}
+                  {q.explanation && <div className="notice">Giải thích: {q.explanation}</div>}
+                </>
               )}
             </div>
-            {state.phase !== "QUESTION" && q.explanation && <div className="notice mt">Giải thích: {q.explanation}</div>}
+            <div className="live-side">
+              <div className="card live-answered">
+                <div className="row between">
+                  <span className="muted">Đã trả lời</span>
+                  <span>
+                    <b>{stats?.answered ?? 0}</b> / {stats?.participants ?? view.participants.length} sinh viên
+                  </span>
+                </div>
+                <div className="live-answered-bar">
+                  <span style={{ width: `${pct(stats?.answered, stats?.participants ?? view.participants.length)}%` }} />
+                </div>
+              </div>
+              <div className="card live-rank">
+                <div className="row between">
+                  <h3>Bảng xếp hạng</h3>
+                  {state.index > 0 && <span className="small-13 muted">Sau câu {state.index}</span>}
+                </div>
+                {view.leaderboard.length === 0 ? (
+                  <p className="small-13 muted">Chưa có điểm.</p>
+                ) : (
+                  <ol className="rank-list">
+                    {view.leaderboard.slice(0, 5).map((r) => (
+                      <li key={r.studentId}>
+                        <span className={`pos ${r.rank === 1 ? "first" : ""}`}>{r.rank}</span>
+                        <span className="avatar-xs">{initials(r.name)}</span>
+                        <span className="grow">{r.name}</span>
+                        <span className="score">{r.score.toLocaleString("vi-VN")}</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            </div>
           </div>
-          <div className="card">
-            <h3 className="mb">Bảng xếp hạng</h3>
-            <ol className="rank-list">
-              {view.leaderboard.slice(0, 10).map((r) => (
-                <li key={r.studentId}>
-                  <span className="pos">{r.rank}</span>
-                  <span className="grow">{r.name}</span>
-                  <span className="strong">{r.score.toLocaleString("vi-VN")}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </div>
+        </>
       )}
 
       {state.phase === "WAITING" && (
@@ -668,6 +727,10 @@ export function DieuKhienPhien() {
 }
 
 const pct = (part?: number, total?: number) => (!total ? 0 : Math.round(((part ?? 0) * 100) / total));
+const clock = (ms: number) => {
+  const s = Math.ceil(ms / 1000);
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+};
 
 /** Kết quả phiên: tổng quan và từng câu, xuất kết quả (mục 3.7 bước 10 – 11, Hình 41). */
 export function KetQuaPhien() {
@@ -689,98 +752,180 @@ export function KetQuaPhien() {
       </div>
       <div className="page-head">
         <div>
-          <div className="title-red">{data.session.title}</div>
+          <div className="row">
+            <h1>Phiên {spaced(data.session.code)}</h1>
+            <span className="tag gray">Đã kết thúc</span>
+          </div>
           <p>
-            {data.session.lessonTitle} · {data.session.courseCode} · {date(data.session.date)} {time(data.session.date)}
+            {data.session.lessonTitle} · {data.session.courseCode} · {date(data.session.date)}
           </p>
         </div>
         <button className="btn" onClick={exportExcel}>
           <Download size={15} /> Xuất kết quả
         </button>
       </div>
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { key: "overview", label: "Tổng quan" },
-          { key: "questions", label: `Câu hỏi (${data.questionCount})` },
-        ]}
-      />
+      <div className="seg inline mb">
+        <button className={tab === "overview" ? "on" : ""} onClick={() => setTab("overview")}>
+          Tổng quan
+        </button>
+        <button className={tab === "questions" ? "on" : ""} onClick={() => setTab("questions")}>
+          Câu hỏi ({data.questionCount})
+        </button>
+      </div>
       {tab === "overview" ? (
         <>
-          <div className="grid-4">
-            <div className="card stat">
-              <span className="label">Sinh viên tham gia</span>
-              <span className="value">
+          <div className="card result-strip">
+            <div>
+              <span>Sinh viên tham gia</span>
+              <b>
                 {data.participants} / {data.enrolled}
-              </span>
-              <span className="small muted">{pct(data.participants, data.enrolled)}% sĩ số</span>
+              </b>
+              <small>{pct(data.participants, data.enrolled)}% sĩ số</small>
             </div>
-            <div className="card stat">
-              <span className="label">Tỉ lệ trả lời đúng</span>
-              <span className="value">{data.correctRate}%</span>
+            <div>
+              <span>Tỉ lệ trả lời đúng</span>
+              <b>{data.correctRate}%</b>
+              <small>trung bình cả phiên</small>
             </div>
-            <div className="card stat">
-              <span className="label">Thời lượng phiên</span>
-              <span className="value">{duration(data.durationSeconds)}</span>
+            <div>
+              <span>Thời lượng phiên</span>
+              <b>{duration(data.durationSeconds)}</b>
+              <small>bắt đầu lúc {time(data.session.date)}</small>
             </div>
-            <div className="card stat">
-              <span className="label">Số câu hỏi</span>
-              <span className="value">{data.questionCount}</span>
+            <div>
+              <span>Số câu hỏi</span>
+              <b>{data.questionCount}</b>
+              <small>{data.questions.length} câu đã hỏi</small>
             </div>
           </div>
-          <div className="card mt">
-            <h3 className="mb">Top 5 sinh viên</h3>
-            <ol className="rank-list">
-              {data.ranking.slice(0, 5).map((r) => (
-                <li key={r.studentId}>
-                  <span className="pos">{r.rank}</span>
-                  <span className="grow">
-                    {r.name} <span className="small muted">{r.studentId}</span>
-                  </span>
-                  <span className="muted small">{r.correct} câu đúng</span>
-                  <span className="strong">{r.score.toLocaleString("vi-VN")}</span>
-                </li>
-              ))}
-            </ol>
+          <div className="result-cols">
+            <div className="card result-card">
+              <div className="row between">
+                <h3>Top 5 sinh viên</h3>
+                <span className="small-13 muted">Xếp theo điểm</span>
+              </div>
+              {data.ranking.length === 0 ? (
+                <Empty title="Chưa có sinh viên nào trả lời" />
+              ) : (
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: 64 }}>Hạng</th>
+                      <th>Sinh viên</th>
+                      <th>Câu đúng</th>
+                      <th style={{ textAlign: "right" }}>Điểm</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.ranking.slice(0, 5).map((r) => (
+                      <tr key={r.studentId}>
+                        <td>
+                          <span className={`rank-pos ${r.rank === 1 ? "first" : ""}`}>{r.rank}</span>
+                        </td>
+                        <td>
+                          <span className="row" style={{ gap: 10 }}>
+                            <span className="avatar-xs">{initials(r.name)}</span>
+                            {r.name}
+                          </span>
+                        </td>
+                        <td>
+                          {r.correct}/{data.questionCount}
+                        </td>
+                        <td className="result-score">{r.score.toLocaleString("vi-VN")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            <MostWrong data={data} onDetail={() => setTab("questions")} />
           </div>
         </>
       ) : (
         <div className="stack">
           {data.questions.map((q) => (
-            <div className="card" key={q.number}>
+            <div className="card live-q" key={q.number}>
               <div className="row between">
-                <span className="muted">
+                <span className="tag red">
                   Câu {q.number} · {TYPE_LABEL[q.type]}
                 </span>
                 <div className="row">
-                  {q.mostWrong && <span className="badge red">Sai nhiều nhất</span>}
-                  <span className="badge green">Đúng {q.correctRate}%</span>
-                  <span className="badge">TB {num(q.averageSeconds, 1)} giây</span>
+                  {q.mostWrong && <span className="tag red">Sai nhiều nhất</span>}
+                  <span className="tag green">Đúng {q.correctRate}%</span>
+                  <span className="tag gray">TB {num(q.averageSeconds, 1)} giây</span>
                 </div>
               </div>
-              <h3 className="mt-s">{q.content}</h3>
-              {q.type === "FILL" ? (
-                <p className="small mt-s">
-                  Đáp án: {q.correct.join(" / ")} · Đúng {q.distribution[0] ?? 0} · Sai {q.distribution[1] ?? 0}
-                </p>
-              ) : (
-                (q.options ?? []).map((o, i) => (
-                  <div key={i} className="bar-row">
-                    <div className={`bar ${q.correct.includes(String(i)) ? "correct" : ""}`}>
-                      <span style={{ width: `${pct(q.distribution[i], data.participants)}%` }} />
-                      <em>
-                        {letters[i]}. {o}
-                      </em>
-                    </div>
-                    <span className="small">{q.distribution[i] ?? 0} sinh viên</span>
-                  </div>
-                ))
-              )}
+              <h3 className="live-q-title">{q.content}</h3>
+              <ResultOptions q={q} participants={data.participants} />
             </div>
           ))}
         </div>
       )}
     </>
+  );
+}
+
+type ResultQuestion = LiveResultView["questions"][number];
+
+function ResultOptions({ q, participants }: { q: ResultQuestion; participants: number }) {
+  const labels = q.type === "FILL" ? [`Đúng (${q.correct.join(" / ")})`, "Sai"] : (q.options ?? []).map((o, i) => `${letters[i]}. ${o}`);
+  return (
+    <>
+      {labels.map((label, i) => {
+        const right = q.type === "FILL" ? i === 0 : q.correct.includes(String(i));
+        const count = q.distribution[i] ?? 0;
+        return (
+          <div key={i} className="live-opt">
+            <div className="live-opt-head">
+              <span>
+                {label}
+                {right && (
+                  <span className="tag green">
+                    <Check size={12} /> Đáp án đúng
+                  </span>
+                )}
+              </span>
+              <span className="small-13 muted">
+                {count} sinh viên · {pct(count, participants)}%
+              </span>
+            </div>
+            <div className={`live-opt-bar ${right ? "correct" : "plain"}`}>
+              <span style={{ width: `${pct(count, participants)}%` }} />
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** "Câu bị trả lời sai nhiều nhất" (Figma 03 · 11 Kết quả phiên · Tổng quan). */
+function MostWrong({ data, onDetail }: { data: LiveResultView; onDetail: () => void }) {
+  const q = data.questions.find((x) => x.mostWrong) ?? [...data.questions].sort((a, b) => a.correctRate - b.correctRate)[0];
+  return (
+    <div className="card result-card">
+      <h3>Câu bị trả lời sai nhiều nhất</h3>
+      {!q ? (
+        <Empty title="Chưa có câu hỏi" />
+      ) : (
+        <>
+          <div className="row" style={{ gap: 8 }}>
+            <span className="tag gray">
+              Câu {q.number} · {TYPE_LABEL[q.type]}
+            </span>
+            <span className="tag red">Đúng {q.correctRate}%</span>
+          </div>
+          <p className="strong" style={{ margin: 0 }}>
+            {q.content}
+          </p>
+          <ResultOptions q={q} participants={data.participants} />
+          <div>
+            <button className="btn sm" onClick={onDetail}>
+              Xem chi tiết câu hỏi
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

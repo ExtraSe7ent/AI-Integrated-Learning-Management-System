@@ -2,6 +2,7 @@ package vn.edu.vju.lms.wrapper;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
@@ -99,13 +100,20 @@ public final class LessonWrappers {
     }
 
     public record VideoChapterRequest(int startSeconds, @Size(max = 255) String title,
-            @Size(max = 4000) String content) {
+            @Size(max = 4000) String content, @Size(max = 4000) String example) {
+    }
+
+    /** "Mô tả video" (Figma 03 · Tải video): tóm tắt chung và nội dung, ví dụ của từng phần. */
+    public record VideoDescriptionRequest(@Size(max = 4000) String summary, @Valid List<VideoChapterRequest> chapters) {
+    }
+
+    public record VideoDescriptionView(String summary, Integer durationSeconds, List<VideoChapterView> chapters) {
     }
 
     public record SlidePageDescView(int page, String title, String content, String example) {
     }
 
-    public record VideoChapterView(String id, int startSeconds, String title, String content) {
+    public record VideoChapterView(String id, int startSeconds, String title, String content, String example) {
     }
 
     public record SlideDescriptionView(String slideDescription, List<SlidePageDescView> pages) {

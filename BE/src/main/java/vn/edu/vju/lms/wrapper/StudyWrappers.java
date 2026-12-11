@@ -73,6 +73,10 @@ public final class StudyWrappers {
 
     public record ResultsView(List<CourseOption> courses, String courseId, String courseCode, String courseName,
             int liveSessions, Double averageScore, Double selfStudyScore, List<AssignmentRow> assignments,
-            List<SelfStudyRow> selfStudy) {
+            List<SelfStudyRow> selfStudy, List<TrendPoint> trend) {
+    }
+
+    /** One point of "Điểm bài tập gần nhất": this student's score and the class average on one assignment (scale 10). */
+    public record TrendPoint(String lessonId, String label, Double score, Double average) {
     }
 }

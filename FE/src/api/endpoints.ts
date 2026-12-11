@@ -113,8 +113,11 @@ export const lessonApi = {
     api<{ slideDescription?: string; pages: T.SlidePageDesc[] }>(`/api/lessons/${id}/slide-description/ai-generate`, { method: "POST" }),
   getVideoChapters: (refId: string) =>
     api<{ id: string; startSeconds: number; title?: string; content?: string }[]>(`/api/references/${refId}/chapters`),
-  updateVideoChapters: (refId: string, chapters: { startSeconds: number; title?: string; content?: string }[]) =>
-    api<{ id: string; startSeconds: number; title?: string; content?: string }[]>(`/api/references/${refId}/chapters`, { method: "PUT", body: chapters }),
+  getVideoDescription: (refId: string) => api<T.VideoDescription>(`/api/references/${refId}/video-description`),
+  updateVideoDescription: (refId: string, body: { summary?: string; chapters: T.VideoPartInput[] }) =>
+    api<T.VideoDescription>(`/api/references/${refId}/video-description`, { method: "PUT", body }),
+  generateVideoDescription: (refId: string) =>
+    api<T.VideoDescription>(`/api/references/${refId}/video-description/ai-generate`, { method: "POST" }),
 };
 
 export const feedbackApi = {

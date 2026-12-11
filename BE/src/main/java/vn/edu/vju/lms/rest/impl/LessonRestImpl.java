@@ -20,6 +20,8 @@ import vn.edu.vju.lms.wrapper.LessonWrappers.SlideDescriptionRequest;
 import vn.edu.vju.lms.wrapper.LessonWrappers.SlideDescriptionView;
 import vn.edu.vju.lms.wrapper.LessonWrappers.VideoChapterRequest;
 import vn.edu.vju.lms.wrapper.LessonWrappers.VideoChapterView;
+import vn.edu.vju.lms.wrapper.LessonWrappers.VideoDescriptionRequest;
+import vn.edu.vju.lms.wrapper.LessonWrappers.VideoDescriptionView;
 import vn.edu.vju.lms.wrapper.StudyWrappers.CourseOutline;
 import vn.edu.vju.lms.wrapper.StudyWrappers.StudentLesson;
 
@@ -133,6 +135,21 @@ public class LessonRestImpl implements LessonRest {
     @Override
     public ResponseEntity<List<VideoChapterView>> getVideoChapters(String referenceId) {
         return ResponseEntity.ok(service.getVideoChapters(referenceId));
+    }
+
+    @Override
+    public ResponseEntity<VideoDescriptionView> getVideoDescription(String referenceId) {
+        return ResponseEntity.ok(service.getVideoDescription(referenceId));
+    }
+
+    @Override
+    public ResponseEntity<VideoDescriptionView> updateVideoDescription(String referenceId, VideoDescriptionRequest request) {
+        return ResponseEntity.ok(service.updateVideoDescription(referenceId, request));
+    }
+
+    @Override
+    public ResponseEntity<VideoDescriptionView> generateVideoDescription(String referenceId) {
+        return ResponseEntity.ok(service.generateVideoDescription(referenceId));
     }
 
     @Override

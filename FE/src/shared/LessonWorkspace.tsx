@@ -639,11 +639,7 @@ function VideoTab({ d, side, onChanged, onFeedback }: { d: LessonDetail; side: S
             </div>
             {lecturer ? (
               <div className="desc-panel" style={{ width: 340, flexShrink: 0, borderLeft: "1px solid var(--line)", overflowY: "auto", maxHeight: 600 }}>
-                <VideoDescriptionEditor
-                  referenceId={watching.id}
-                  chapters={watching.video.streamUrl ? [] : []}
-                  onSaved={onChanged}
-                />
+                <VideoDescriptionEditor referenceId={watching.id} onSaved={onChanged} />
               </div>
             ) : (
               <VideoChapterReadonly referenceId={watching.id} />
@@ -686,7 +682,7 @@ function ReferencesTab({ d, side, onChanged, onFeedback }: { d: LessonDetail; si
         <span className="strong" style={{ fontSize: 17 }}>Tài liệu tham khảo của bài</span>
         {lecturer && (
           <div style={{ position: "relative" }}>
-            <button className="btn sm primary" onClick={() => setMenu((m) => !m)} aria-expanded={menu}>
+            <button className="btn sm" onClick={() => setMenu((m) => !m)} aria-expanded={menu}>
               <Plus size={14} /> Thêm tài liệu <ChevronDown size={14} />
             </button>
             {menu && (

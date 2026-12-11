@@ -5,7 +5,7 @@ An AI-integrated **Flipped Classroom Learning Management System (LMS)** designed
 ## System Overview
 
 - **Frontend (`FE/`)**: Role-based web application (React, TypeScript, Vite) providing dedicated workspaces for Students, Lecturers, Course Leaders, Deans, and Administrators.
-- **Backend (`BE/`)**: Core LMS engine (Spring Boot, Java 21) handling business logic, role/class-scoped access control, encrypted file storage, and AI/RAG pipelines.
+- **Backend (`BE/`)**: Core LMS engine (Spring Boot, Java 17+; Docker image builds on JDK 21) handling business logic, role/class-scoped access control, encrypted file storage, and AI/RAG pipelines.
 - **MCP Server (`MCP/`)**: Remote Streamable HTTP server (Node.js, OAuth 2.1 + PKCE) enabling lecturers to interact with their assigned classes directly from external AI applications.
 
 ---

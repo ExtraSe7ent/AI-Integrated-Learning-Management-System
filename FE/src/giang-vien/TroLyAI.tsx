@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { ArrowUpRight, Bot, Plus, Send, Sparkles } from "lucide-react";
 import { agentApi, chatApi } from "../api/endpoints";
 import { useAccount } from "../shared/AccountProvider";
+import { KetNoiAgentDrawer } from "../shared/KetNoiAgent";
 import { useLoad } from "../shared/UI";
 import { date } from "../shared/format";
 
@@ -27,6 +27,7 @@ export function TroLyAIGiangVien() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const agents = useLoad(() => agentApi.mine(), []);
+  const [connecting, setConnecting] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const current = items.find((c) => c.id === currentId);
 
@@ -72,9 +73,9 @@ export function TroLyAIGiangVien() {
               {connected ? `${agents.data.connections[0].clientName} đã kết nối` : "Chưa kết nối agent"}
             </span>
           )}
-          <Link className="btn" to="/giang-vien/ket-noi-ai">
+          <button className="btn" onClick={() => setConnecting(true)}>
             <Bot size={18} /> Kết nối agent AI
-          </Link>
+          </button>
         </div>
       </div>
       <div className="card chat-page">
@@ -130,6 +131,7 @@ export function TroLyAIGiangVien() {
           <p className="chat-note">AI có thể mắc lỗi. Hãy kiểm tra nguồn và đối chiếu với bài giảng. Không dùng trợ lý để giải hộ bài kiểm tra đang mở.</p>
         </section>
       </div>
+      {connecting && <KetNoiAgentDrawer onClose={() => setConnecting(false)} onChanged={agents.reload} />}
     </>
   );
 }

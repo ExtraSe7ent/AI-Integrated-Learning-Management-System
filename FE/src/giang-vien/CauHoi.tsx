@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CircleDot, MessageSquarePlus, Pencil, PenLine, Plus, Sparkles, TextCursorInput, Trash2, X } from "lucide-react";
+import { Info, List, MessageSquarePlus, Pencil, PenLine, Plus, Sparkles, Trash2, Type, X } from "lucide-react";
 import { lessonApi } from "../api/endpoints";
 import type { PhaseSettings, QuestionRequest, QuestionType, QuestionView } from "../api/types";
 import { Confirm, Empty, Field, Loading, Modal, useAction, useLoad } from "../shared/UI";
@@ -11,7 +11,7 @@ type Phase = "PRE" | "POST";
 const blankCount = (text: string) => (text.match(/_{3,}/g) ?? []).length;
 
 function answerSummary(q: QuestionView) {
-  if (q.type === "MCQ") return q.correctIndex !== undefined ? `Đáp án: ${letters[q.correctIndex]}. ${q.options?.[q.correctIndex] ?? ""}` : "";
+  if (q.type === "MCQ") return q.correctIndex !== undefined ? `Đáp án đúng: ${q.options?.[q.correctIndex] ?? ""}` : "";
   if (q.type === "FILL") return `Đáp án: ${(q.blanks ?? []).map((b) => b.join(" / ")).join(" | ")}`;
   return `Đáp án mẫu: ${q.sampleAnswer ?? ""}`;
 }
@@ -87,15 +87,55 @@ export function CauHoi({
             <button className="btn" onClick={() => setAi(true)}>
               <Sparkles size={18} /> Tạo bằng AI
             </button>
-            <button className="btn" onClick={() => setPicking(true)}>
-              <Plus size={18} /> Thêm câu hỏi
-            </button>
+            <div className="menu-wrap">
+              <button className="btn" aria-haspopup="menu" aria-expanded={picking} onClick={() => setPicking((v) => !v)}>
+                <Plus size={18} /> Thêm câu hỏi
+              </button>
+              {picking && (
+                <>
+                  <div className="menu-backdrop" onClick={() => setPicking(false)} />
+                  <div className="menu-pop" role="menu">
+                    {(
+                      [
+                        ["MCQ", "Trắc nghiệm", "Chọn một đáp án đúng", <List key="i" size={16} />],
+                        ["FILL", "Điền từ", "Điền vào chỗ trống", <Type key="i" size={16} />],
+                        ["ESSAY", "Tự luận", "Viết câu trả lời. AI chấm nháp", <PenLine key="i" size={16} />],
+                      ] as const
+                    ).map(([type, title, hint, icon]) => (
+                      <button
+                        key={type}
+                        role="menuitem"
+                        onClick={() => {
+                          setNewType(type);
+                          setEditing("new");
+                          setPicking(false);
+                        }}
+                      >
+                        <span className="menu-icon">{icon}</span>
+                        <span>
+                          <strong>{title}</strong>
+                          <small>{hint}</small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         )}
       </div>
 
       {editing === "new" && newType && (
-        <QuestionForm phase={phase} type={newType} busy={busy} onCancel={() => setEditing(undefined)} onSave={(b) => save(b)} />
+        <QuestionForm
+          phase={phase}
+          type={newType}
+          number={list.length + 1}
+          busy={busy}
+          onType={setNewType}
+          onCancel={() => setEditing(undefined)}
+          onSave={(b) => save(b)}
+        />
       )}
 
       {shownSuggestions.map((s, i) =>
@@ -132,7 +172,17 @@ export function CauHoi({
       )}
       {list.map((q) =>
         editing !== "new" && editing?.id === q.id ? (
-          <QuestionForm key={q.id} phase={phase} type={q.type} initial={q} busy={busy} onCancel={() => setEditing(undefined)} onSave={(b) => save(b, q)} />
+          <QuestionForm
+            key={q.id}
+            phase={phase}
+            type={q.type}
+            number={q.number}
+            initial={q}
+            busy={busy}
+            onDelete={() => setRemoving(q)}
+            onCancel={() => setEditing(undefined)}
+            onSave={(b) => save(b, q)}
+          />
         ) : (
           <QuestionCard
             key={q.id}
@@ -162,35 +212,6 @@ export function CauHoi({
         ),
       )}
 
-      {picking && (
-        <Modal title="Chọn loại câu hỏi" onClose={() => setPicking(false)}>
-          <div className="stack mt">
-            {(
-              [
-                ["MCQ", "Trắc nghiệm", "Chọn một đáp án đúng", <CircleDot key="i" size={18} />],
-                ["FILL", "Điền từ", "Điền vào chỗ trống", <TextCursorInput key="i" size={18} />],
-                ["ESSAY", "Tự luận", "Viết câu trả lời", <PenLine key="i" size={18} />],
-              ] as const
-            ).map(([type, title, hint, icon]) => (
-              <button
-                key={type}
-                className="option"
-                onClick={() => {
-                  setNewType(type);
-                  setEditing("new");
-                  setPicking(false);
-                }}
-              >
-                <span className="letter">{icon}</span>
-                <span>
-                  <span className="strong">{title}</span>
-                  <div className="small muted">{hint}</div>
-                </span>
-              </button>
-            ))}
-          </div>
-        </Modal>
-      )}
       {removing && (
         <Confirm
           title="Xóa câu?"
@@ -240,33 +261,25 @@ function toRequest(q: QuestionView): QuestionRequest {
 
 function QuestionCard({ q, label, actions }: { q: QuestionView; label: string; actions?: React.ReactNode }) {
   const badge =
-    q.aiSuggested ? <span className="badge blue">AI gợi ý</span>
-    : q.pendingAction === "CREATE" ? <span className="badge green">Mới</span>
-    : q.pendingAction === "UPDATE" ? <span className="badge amber">Đã sửa</span>
-    : q.pendingAction === "DELETE" ? <span className="badge red">Sẽ xóa</span>
+    q.aiSuggested ? <span className="tag red">AI gợi ý</span>
+    : q.pendingAction === "CREATE" ? <span className="tag green">Mới</span>
+    : q.pendingAction === "UPDATE" ? <span className="tag amber">Đã sửa</span>
+    : q.pendingAction === "DELETE" ? <span className="tag red">Sẽ xóa</span>
     : null;
   return (
-    <div className="card mb" style={q.pendingAction === "DELETE" ? { opacity: 0.6 } : undefined}>
-      <div className="row between">
-        <div className="row small muted">
-          <span className="strong" style={{ color: "var(--ink)" }}>
-            {label}
-          </span>
-          · {TYPE_LABEL[q.type]} · {num(q.points)} điểm {badge}
+    <div className={`q-row ${q.aiSuggested ? "ai" : ""}`} style={q.pendingAction === "DELETE" ? { opacity: 0.6 } : undefined}>
+      <span className="q-num" title={label}>
+        {q.aiSuggested ? <Sparkles size={13} /> : q.number}
+      </span>
+      <div className="grow">
+        <div className="q-content">
+          {q.content} {badge}
         </div>
-        <div className="row">{actions}</div>
+        <div className="small-13 muted">
+          {TYPE_LABEL[q.type]} · {num(q.points)} điểm · {answerSummary(q)}
+        </div>
       </div>
-      <div className="mt-s">{q.content}</div>
-      {q.type === "MCQ" && (
-        <div className="small muted mt-s">
-          {(q.options ?? []).map((o, i) => (
-            <span key={i} style={{ marginRight: 14, color: i === q.correctIndex ? "var(--green)" : undefined, fontWeight: i === q.correctIndex ? 600 : 400 }}>
-              {letters[i]}. {o}
-            </span>
-          ))}
-        </div>
-      )}
-      {q.type !== "MCQ" && <div className="small green mt-s">{answerSummary(q)}</div>}
+      <div className="row">{actions}</div>
     </div>
   );
 }
@@ -275,15 +288,21 @@ function QuestionCard({ q, label, actions }: { q: QuestionView; label: string; a
 function QuestionForm({
   phase,
   type,
+  number,
   initial,
   busy,
+  onType,
+  onDelete,
   onSave,
   onCancel,
 }: {
   phase: Phase;
   type: QuestionType;
+  number?: number;
   initial?: QuestionView;
   busy: boolean;
+  onType?: (type: QuestionType) => void;
+  onDelete?: () => void;
   onSave: (body: QuestionRequest) => void;
   onCancel: () => void;
 }) {
@@ -327,12 +346,36 @@ function QuestionForm({
     (type !== "ESSAY" || sample.trim());
 
   return (
-    <div className="card mb" style={{ borderColor: "var(--red-line)" }}>
-      <div className="row between mb">
-        <span className="strong">
-          {initial?.id ? "Sửa câu hỏi" : "Câu hỏi mới"} · {TYPE_LABEL[type]}
-        </span>
-        {dirty && <span className="badge amber">chưa lưu</span>}
+    <div className="q-editor">
+      <div className="q-editor-head">
+        <strong>{number ? `Câu ${number}` : initial?.aiSuggested ? "Gợi ý của AI" : "Câu hỏi mới"}</strong>
+        <div className="seg inline q-type" role="radiogroup" aria-label="Loại câu hỏi">
+          {(
+            [
+              ["MCQ", <List key="i" size={14} />],
+              ["FILL", <Type key="i" size={14} />],
+              ["ESSAY", <PenLine key="i" size={14} />],
+            ] as const
+          ).map(([t, icon]) => (
+            <button
+              key={t}
+              role="radio"
+              aria-checked={t === type}
+              className={t === type ? "on" : ""}
+              disabled={!onType && t !== type}
+              onClick={() => onType?.(t)}
+            >
+              {icon} {TYPE_LABEL[t]}
+            </button>
+          ))}
+        </div>
+        {dirty && <span className="tag amber">Chưa lưu</span>}
+        <span className="grow" />
+        {(onDelete || !initial) && (
+          <button className="link red" onClick={onDelete ?? onCancel}>
+            <Trash2 size={14} /> Xóa câu
+          </button>
+        )}
       </div>
       <div className="stack">
         <Field
@@ -344,13 +387,20 @@ function QuestionForm({
         </Field>
         {type === "MCQ" && (
           <div className="stack">
-            <span className="small strong">Các lựa chọn · bấm vòng tròn bên trái lựa chọn đúng</span>
+            <span className="field-label">Các lựa chọn</span>
+            <div className="q-hint">
+              <Info size={14} />
+              <div>
+                <strong>Cách chọn đáp án đúng</strong>
+                <span>Bấm vào vòng tròn bên trái lựa chọn đúng. Mỗi câu chỉ có một đáp án đúng.</span>
+              </div>
+            </div>
             {options.map((o, i) => (
-              <div key={i} className="row">
-                <input type="radio" name="correct" checked={correct === i} onChange={() => touch(setCorrect)(i)} aria-label={`Đáp án đúng ${letters[i]}`} style={{ accentColor: "var(--red)" }} />
-                <span className="strong">{letters[i]}</span>
+              <div key={i} className={`q-option ${correct === i ? "right" : ""}`}>
+                <input type="radio" name="correct" checked={correct === i} onChange={() => touch(setCorrect)(i)} aria-label={`Đáp án đúng ${letters[i]}`} />
                 <input
                   className="input"
+                  placeholder={`Lựa chọn ${letters[i]}`}
                   value={o}
                   onChange={(e) => {
                     const next = [...options];
@@ -358,9 +408,10 @@ function QuestionForm({
                     touch(setOptions)(next);
                   }}
                 />
+                {correct === i && <span className="tag green">Đáp án đúng</span>}
                 {options.length > 2 && (
                   <button
-                    className="btn ghost sm"
+                    className="row-action"
                     aria-label="Xóa lựa chọn"
                     onClick={() => {
                       touch(setOptions)(options.filter((_, k) => k !== i));
@@ -374,8 +425,8 @@ function QuestionForm({
               </div>
             ))}
             {options.length < 6 && (
-              <button className="link small" style={{ alignSelf: "flex-start" }} onClick={() => touch(setOptions)([...options, ""])}>
-                + Thêm lựa chọn
+              <button className="link small red" style={{ alignSelf: "flex-start" }} onClick={() => touch(setOptions)([...options, ""])}>
+                <Plus size={14} /> Thêm lựa chọn
               </button>
             )}
           </div>
@@ -412,16 +463,16 @@ function QuestionForm({
             <textarea className="textarea" value={sample} onChange={(e) => touch(setSample)(e.target.value)} />
           </Field>
         )}
-        <div className="grid-2">
-          <Field label="Giải thích (không bắt buộc)">
-            <input className="input" value={explanation} onChange={(e) => touch(setExplanation)(e.target.value)} />
-          </Field>
-          <Field label="Điểm">
-            <input className="input" value={points} onChange={(e) => touch(setPoints)(e.target.value)} inputMode="decimal" />
-          </Field>
-        </div>
+        <Field label="Giải thích (không bắt buộc)">
+          <input className="input" value={explanation} onChange={(e) => touch(setExplanation)(e.target.value)} />
+        </Field>
       </div>
-      <div className="row mt" style={{ justifyContent: "flex-end" }}>
+      <div className="q-editor-foot">
+        <label className="q-points">
+          Điểm
+          <input className="input" value={points} onChange={(e) => touch(setPoints)(e.target.value)} inputMode="decimal" aria-label="Điểm" />
+        </label>
+        <span className="grow" />
         <button className="btn" onClick={onCancel}>
           Hủy
         </button>

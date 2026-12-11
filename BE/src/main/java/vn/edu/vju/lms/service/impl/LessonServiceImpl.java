@@ -63,6 +63,8 @@ import vn.edu.vju.lms.wrapper.LessonWrappers.SlideInfo;
 import vn.edu.vju.lms.wrapper.LessonWrappers.SlidePageDescView;
 import vn.edu.vju.lms.wrapper.LessonWrappers.VideoChapterRequest;
 import vn.edu.vju.lms.wrapper.LessonWrappers.VideoChapterView;
+import vn.edu.vju.lms.wrapper.LessonWrappers.VideoDescriptionRequest;
+import vn.edu.vju.lms.wrapper.LessonWrappers.VideoDescriptionView;
 import vn.edu.vju.lms.wrapper.QuestionWrappers.QuestionRequest;
 
 @Service
@@ -697,7 +699,54 @@ public class LessonServiceImpl implements LessonService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu."));
         access.lessonForStaff(ref.getLessonId());
         return videoChapterDao.findByReference(referenceId).stream()
-                .map(c -> new VideoChapterView(c.getId(), c.getStartSeconds(), c.getTitle(), c.getContent())).toList();
+                .map(c -> new VideoChapterView(c.getId(), c.getStartSeconds(), c.getTitle(), c.getContent(), c.getExample())).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public VideoDescriptionView getVideoDescription(String referenceId) {
+        ReferenceItem ref = videoRef(referenceId);
+        access.lessonForStaff(ref.getLessonId());
+        return new VideoDescriptionView(ref.getDescription(), ref.getDurationSeconds(), getVideoChapters(referenceId));
+    }
+
+    @Override
+    @Transactional
+    public VideoDescriptionView updateVideoDescription(String referenceId, VideoDescriptionRequest request) {
+        ReferenceItem ref = videoRef(referenceId);
+        access.lessonForLecturer(ref.getLessonId());
+        ref.setDescription(request.summary() == null || request.summary().isBlank() ? null : request.summary().trim());
+        referenceDao.merge(ref);
+        updateVideoChapters(referenceId, request.chapters());
+        return getVideoDescription(referenceId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public VideoDescriptionView generateVideoDescription(String referenceId) {
+        ReferenceItem ref = videoRef(referenceId);
+        Lesson lesson = access.lessonForLecturer(ref.getLessonId());
+        int duration = ref.getDurationSeconds() == null ? 0 : ref.getDurationSeconds();
+        if (duration <= 0) {
+            throw new BusinessRuleException("Video chưa có thời lượng, chưa thể chia phần để tạo mô tả.");
+        }
+        List<String> pageTexts = lesson.getSlidePath() == null ? List.of() : storage.pageTexts(lesson.getSlidePath());
+        int parts = Math.max(1, Math.min(6, Math.min(pageTexts.isEmpty() ? 4 : pageTexts.size(), duration / 60)));
+        var generated = descriptionGenerator.generateVideo(lesson.getTitle(), ref.getTitle(), ref.getDescription(), duration, pageTexts, parts)
+                .orElseThrow(() -> new BusinessRuleException("Không thể tạo mô tả bằng AI. Hãy kiểm tra cấu hình AI hoặc thử lại sau."));
+        List<VideoChapterView> chapters = generated.parts().stream()
+                .map(p -> new VideoChapterView(null, Math.max(0, Math.min(duration - 1, p.startSeconds())), p.title(), p.content(), p.example()))
+                .toList();
+        return new VideoDescriptionView(generated.summary(), duration, chapters);
+    }
+
+    private ReferenceItem videoRef(String referenceId) {
+        ReferenceItem ref = referenceDao.findById(referenceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu."));
+        if (!"VIDEO".equals(ref.getKind())) {
+            throw new BusinessRuleException("Tài liệu này không phải video.");
+        }
+        return ref;
     }
 
     @Override
@@ -715,6 +764,7 @@ public class LessonServiceImpl implements LessonService {
                 vc.setStartSeconds(ch.startSeconds());
                 vc.setTitle(ch.title());
                 vc.setContent(ch.content());
+                vc.setExample(ch.example());
                 videoChapterDao.persist(vc);
             }
         }

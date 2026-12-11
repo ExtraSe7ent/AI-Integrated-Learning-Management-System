@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.UUID;
 import java.util.Set;
@@ -57,6 +58,7 @@ import vn.edu.vju.lms.wrapper.StudyWrappers.OutlineLesson;
 import vn.edu.vju.lms.wrapper.StudyWrappers.ProgressResult;
 import vn.edu.vju.lms.wrapper.StudyWrappers.ResultsView;
 import vn.edu.vju.lms.wrapper.StudyWrappers.SelfStudyRow;
+import vn.edu.vju.lms.wrapper.StudyWrappers.TrendPoint;
 import vn.edu.vju.lms.wrapper.StudyWrappers.StudentLesson;
 import vn.edu.vju.lms.wrapper.StudyWrappers.SlidePageDesc;
 import vn.edu.vju.lms.wrapper.StudyWrappers.StudentOverview;
@@ -321,7 +323,7 @@ public class StudyServiceImpl implements StudyService {
         String me = UserPrincipal.current().id();
         List<Course> courses = myCourses(me);
         if (courses.isEmpty()) {
-            return new ResultsView(List.of(), null, null, null, 0, null, null, List.of(), List.of());
+            return new ResultsView(List.of(), null, null, null, 0, null, null, List.of(), List.of(), List.of());
         }
         String selected = StringUtils.hasText(courseId) ? courseId : courses.get(0).getId();
         access.requireStudent(selected);
@@ -347,6 +349,8 @@ public class StudyServiceImpl implements StudyService {
         Instant now = Instant.now();
         List<AssignmentRow> assignments = new ArrayList<>();
         List<SelfStudyRow> selfStudy = new ArrayList<>();
+        List<TrendPoint> trend = new ArrayList<>();
+        List<String> classmates = cards.studentIds(courseId);
         for (Lesson lesson : data.lessons()) {
             List<Question> post = data.questions(lesson.getId(), LearningMetrics.POST);
             if (!post.isEmpty()) {
@@ -355,6 +359,11 @@ public class StudyServiceImpl implements StudyService {
                         .orElse(!metrics.postOpen(lesson, now) ? "Chưa mở" : metrics.postClosed(lesson, now) ? "Không nộp" : "Chưa làm");
                 String title = StringUtils.hasText(lesson.getPostTitle()) ? lesson.getPostTitle() : lesson.getTitle();
                 assignments.add(new AssignmentRow(lesson.getId(), title, data.score10(lesson.getId(), studentId).orElse(null), status));
+                List<Double> scores = classmates.stream().map(s -> data.score10(lesson.getId(), s)).flatMap(Optional::stream).toList();
+                if (!scores.isEmpty()) {
+                    trend.add(new TrendPoint(lesson.getId(), "Bài " + lesson.getPosition(), data.score10(lesson.getId(), studentId).orElse(null),
+                            LearningMetrics.round1(scores.stream().mapToDouble(Double::doubleValue).average().orElse(0))));
+                }
             }
             List<Activity> activities = data.activities(lesson, studentId);
             long done = activities.stream().filter(Activity::done).count();
@@ -365,7 +374,8 @@ public class StudyServiceImpl implements StudyService {
         int progress = data.courseProgress(studentId);
         return new ResultsView(courses.stream().map(c -> new CourseOption(c.getId(), c.getCode(), c.getName())).toList(),
                 courseId, course.getCode(), course.getName(), live, data.averageScore(studentId),
-                LearningMetrics.round1(progress / 10.0), assignments, selfStudy);
+                LearningMetrics.round1(progress / 10.0), assignments, selfStudy,
+                trend.subList(Math.max(0, trend.size() - 10), trend.size()));
     }
 
     @Override

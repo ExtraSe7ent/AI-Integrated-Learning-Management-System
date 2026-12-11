@@ -199,6 +199,12 @@ export type OutlineLesson = { id: string; title: string; position: number; doneC
 export type CourseOutline = { course: CourseCard; progress: number; lessons: OutlineLesson[] };
 export type SlidePageDesc = { page: number; title?: string; content?: string; example?: string };
 export type VideoChapterDesc = { referenceId: string; startSeconds: number; title?: string; content?: string };
+export type VideoPartInput = { startSeconds: number; title?: string; content?: string; example?: string };
+export type VideoDescription = {
+  summary?: string;
+  durationSeconds?: number;
+  chapters: (VideoPartInput & { id?: string })[];
+};
 
 export type StudentLesson = {
   id: string;
@@ -334,6 +340,7 @@ export type ResultsView = {
   selfStudyScore?: number;
   assignments: { lessonId: string; title: string; score?: number; status: string }[];
   selfStudy: { lessonId: string; title: string; status: string }[];
+  trend: { lessonId: string; label: string; score?: number; average?: number }[];
 };
 
 export type LiveType = "MCQ" | "MULTI" | "FILL";
