@@ -8,9 +8,7 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/main.mjs",
-    "test": "node --test test/*.test.mjs",
-    "demo": "node demo.mjs",
-    "demo:local": "node demo.mjs --local-only"
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

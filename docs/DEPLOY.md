@@ -104,7 +104,7 @@ FE gọi `/api/...` cùng địa chỉ với trang, Vercel chuyển tiếp sang 
 1. `https://vju-lms-mcp.onrender.com/health` trả `{"status":"ok",...}`.
 2. Mở địa chỉ Vercel, đăng nhập tài khoản mẫu `GV001` / `12345678` (mật khẩu mặc định, đổi bằng `LMS_DEFAULT_PASSWORD` trước khi đưa lên nếu muốn).
 3. Vào **Tài khoản → Kết nối agent AI**: trang phải hiện link `https://vju-lms-mcp.onrender.com/mcp`.
-4. Thêm link đó vào Claude, ChatGPT hoặc Gemini theo hướng dẫn trong `MCP/README.md`, tick các quyền cần, đăng nhập `GV001`.
+4. Thêm link đó vào Claude, ChatGPT hoặc Gemini theo hướng dẫn trong trang **Kết nối agent AI**, tick các quyền cần, đăng nhập `GV001`.
 5. Khởi động lại dịch vụ MCP trên Render (Manual Deploy) rồi hỏi lại AI. Kết nối vẫn phải hoạt động.
 
 ## Giới hạn của gói miễn phí và rủi ro
@@ -115,13 +115,9 @@ FE gọi `/api/...` cùng địa chỉ với trang, Vercel chuyển tiếp sang 
 - **Supabase miễn phí có thể tạm dừng project khi lâu không dùng.** Khi đó BE không kết nối được DB cho tới khi bạn bật lại trong bảng điều khiển.
 - **Dữ liệu mẫu và mật khẩu mẫu công khai.** Ai biết `GV001` / `12345678` đều đăng nhập được trang demo của bạn. Chỉ dùng dữ liệu giả, không đưa dữ liệu thật của sinh viên lên đây.
 - **Tính năng AI** cần `OPENROUTER_API_KEY` và `VILAO_API_KEY` (không có thì dùng trợ lý theo luật). Thêm trong Render nếu cần.
-- **Gemini** có điều kiện tài khoản riêng (xem `MCP/README.md`), không do server quyết định.
+- **Gemini** có điều kiện tài khoản riêng do Google đặt, không do server quyết định.
 - **Chưa kiểm tra** trong lần chuẩn bị này: build thật hai image Docker (Docker trên máy chưa chạy), chạy trên Render, Vercel, Supabase, và thử với tài khoản Claude, ChatGPT, Gemini thật. Phần đã kiểm tra: toàn bộ test BE và MCP, và chạy thử BE cùng MCP thật trên máy (đăng nhập OAuth, tắt rồi bật lại MCP, làm mới token, thu hồi từ trang web).
 
 ## Chạy cục bộ để thử
 
-```bash
-cd MCP && npm run demo:local
-```
-
-BE trong launcher demo dùng H2 trong RAM nên dữ liệu và kết nối mất khi dừng. Muốn thử việc lưu bền, chạy BE với PostgreSQL (`BE/docker-compose.yml` có sẵn một container Postgres) theo `BE/.env.example`.
+Chạy BE (`cd BE && ./mvnw spring-boot:run`), rồi chạy MCP theo `MCP/.env.example` (`cd MCP && npm ci && npm start`). Muốn thử việc lưu bền, chạy BE với PostgreSQL (`BE/docker-compose.yml` có sẵn một container Postgres) theo `BE/.env.example`.

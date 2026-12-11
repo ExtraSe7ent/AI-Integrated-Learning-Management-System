@@ -28,12 +28,12 @@ cd FE && npm install && npm run dev
 Dữ liệu mẫu (`config/DataSeeder`) chỉ tạo **tài khoản**, không tạo khóa học: Trưởng khoa TK001 tạo khóa, gán giảng viên, trưởng nhóm và thêm sinh viên, rồi giảng viên soạn bài. Dữ liệu chỉ được nạp vào cơ sở dữ liệu trống; muốn về lại trạng thái ban đầu thì dừng BE, xóa `BE/data` và `BE/private_media`, chạy lại.
 
 ```bash
-# Kết nối agent AI (MCP) trên máy: BE + MCP + FE dữ liệu riêng trong RAM, rồi kiểm tra đầu-cuối
-cd BE && ./mvnw -DskipTests package && cd ../MCP && npm ci --ignore-scripts && npm run demo:local
-node smoke-demo.mjs   # terminal khác, trong thư mục MCP
+# Kết nối agent AI (MCP) trên máy, khi BE đang chạy: chép MCP/.env.example thành MCP/.env,
+# điền MCP_INTERNAL_KEY (bằng LMS_MCP_INTERNAL_KEY của BE) và MCP_TOKEN_SECRET, rồi:
+cd MCP && npm ci && npm start   # http://127.0.0.1:19090/mcp
 ```
 
-Chi tiết MCP (công cụ, quyền, bảo mật, kết nối Claude/ChatGPT/Gemini): `MCP/README.md`. Giảng viên lấy link MCP ở menu tài khoản → **Kết nối agent AI**.
+Giảng viên lấy link MCP ở menu tài khoản → **Kết nối agent AI**.
 
 ## Tài khoản mẫu (mật khẩu `12345678`)
 
