@@ -1,3 +1,4 @@
+import { saveAndOpen } from "./native";
 import ExcelJS from "exceljs";
 
 /** Reads the first sheet of an .xlsx file; the first row holds the headers. Row numbers match Excel (data from 2). */
@@ -49,10 +50,5 @@ export async function download(fileName: string, sheetName: string, header: stri
     column.width = Math.max(12, ...((column.values ?? []) as unknown[]).map((v) => String(v ?? "").length + 2));
   });
   const buffer = await workbook.xlsx.writeBuffer();
-  const url = URL.createObjectURL(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = fileName;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  await saveAndOpen(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), fileName);
 }

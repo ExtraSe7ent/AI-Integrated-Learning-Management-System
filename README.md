@@ -2,6 +2,10 @@
 
 An AI-integrated **Flipped Classroom Learning Management System (LMS)** designed to support the full **before-class, in-class, and after-class** learning cycle. The platform combines role-based academic management with grounded RAG tutoring, automated study aids, AI-assisted grading, and a remote **Model Context Protocol (MCP)** server for connecting external AI assistants (Claude, ChatGPT, and Gemini).
 
+## Bản Android
+
+App Android (Capacitor, dùng lại FE) và cách demo: `docs/ANDROID.md`; tự dựng APK bằng `npm run android:build` trong `FE`.
+
 ## System Overview
 
 - **Frontend (`FE/`)**: Role-based web application (React, TypeScript, Vite) providing dedicated workspaces for Students, Lecturers, Course Leaders, Deans, and Administrators.

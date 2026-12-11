@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { authApi } from "../api/endpoints";
 import { getToken, setToken } from "../api/client";
@@ -16,6 +17,16 @@ const Context = createContext<AccountContext>({} as AccountContext);
 export function AccountProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<Account>();
   const [ready, setReady] = useState(false);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setAccount(undefined);
+      navigate("/dang-nhap", { replace: true });
+    };
+    window.addEventListener("vju:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("vju:unauthorized", onUnauthorized);
+  }, [navigate]);
 
   useEffect(() => {
     if (!getToken()) {

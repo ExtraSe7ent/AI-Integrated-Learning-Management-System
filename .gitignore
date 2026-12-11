@@ -15,6 +15,7 @@ blob-report/
 # Local environment and machine files
 .env*
 !.env.example
+!.env.android
 *.pem
 *.key
 .DS_Store

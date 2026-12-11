@@ -1,3 +1,4 @@
+import { openExternal, useBackClose } from "./native";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronDown, ChevronRight, Download, Eye, FileText, GripVertical, Link2, MessageSquarePlus, PanelRightClose, PanelRightOpen, Plus, Send, Trash2, Upload, X } from "lucide-react";
@@ -735,7 +736,7 @@ function ReferencesTab({ d, side, onChanged, onFeedback }: { d: LessonDetail; si
           )}
           <button
             className="btn sm"
-            onClick={() => (r.kind === "LINK" ? window.open(r.url, "_blank", "noopener") : openFile(`/api/files/references/${r.id}`, r.fileName))}
+            onClick={() => (r.kind === "LINK" ? openExternal(r.url!) : openFile(`/api/files/references/${r.id}`, r.fileName))}
           >
             Mở
           </button>
@@ -949,6 +950,7 @@ function VideoChapterReadonly({ referenceId }: { referenceId: string }) {
 
 /** Khung "Góp ý cho giảng viên" của trưởng nhóm HP (Hình 51). */
 function ComposeFeedback({ d, target, onClose, onSent }: { d: LessonDetail; target: Target; onClose: () => void; onSent: () => void }) {
+  useBackClose(onClose);
   const [content, setContent] = useState("");
   const { run, busy } = useAction();
   return (

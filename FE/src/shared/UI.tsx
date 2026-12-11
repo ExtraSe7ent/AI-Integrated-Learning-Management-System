@@ -1,3 +1,4 @@
+import { useBackClose } from "./native";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { CheckCircle2, Inbox, X, AlertCircle } from "lucide-react";
 
@@ -92,8 +93,11 @@ export function Modal({ title, children, onClose, wide }: { title: ReactNode; ch
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("keydown", key);
+    };
   }, [onClose]);
+  useBackClose(onClose);
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true">
@@ -158,6 +162,7 @@ export function Drawer({
   onClose: () => void;
   wide?: boolean;
 }) {
+  useBackClose(onClose);
   return (
     <>
       <div className="drawer-overlay" onClick={onClose} />

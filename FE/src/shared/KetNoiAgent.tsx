@@ -1,3 +1,4 @@
+import { copyText } from "./native";
 import { useState } from "react";
 import { Copy, ExternalLink, RefreshCw, TriangleAlert } from "lucide-react";
 import { agentApi } from "../api/endpoints";
@@ -85,7 +86,7 @@ function AgentConnectionPanel({ onChanged }: { onChanged?: () => void }) {
           <button
             className="btn primary"
             disabled={unavailable}
-            onClick={() => navigator.clipboard?.writeText(data!.mcpUrl!).then(() => toast("Đã sao chép link MCP"))}
+            onClick={() => copyText(data!.mcpUrl!).then(() => toast("Đã sao chép link MCP"))}
           >
             <Copy size={15} /> Sao chép link
           </button>

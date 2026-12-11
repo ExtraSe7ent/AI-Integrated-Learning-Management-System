@@ -27,6 +27,7 @@ import { KetNoiAgent } from "./shared/KetNoiAgent";
 import { AccountProvider, ROLE_HOME, useAccount } from "./shared/AccountProvider";
 import { RoleLayout } from "./shared/Layout";
 import { ToastProvider } from "./shared/UI";
+import { useAndroidBack } from "./shared/native";
 
 function Home() {
   const { account, ready } = useAccount();
@@ -34,11 +35,17 @@ function Home() {
   return <Navigate to={account ? ROLE_HOME[account.role] : "/dang-nhap"} replace />;
 }
 
+function BackHandler() {
+  useAndroidBack();
+  return null;
+}
+
 export default function App() {
   return (
     <ToastProvider>
-      <AccountProvider>
-        <BrowserRouter>
+      <BrowserRouter>
+        <AccountProvider>
+          <BackHandler />
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/dang-nhap" element={<DangNhap />} />
@@ -106,8 +113,8 @@ export default function App() {
 
             <Route path="*" element={<Home />} />
           </Routes>
-        </BrowserRouter>
-      </AccountProvider>
+        </AccountProvider>
+      </BrowserRouter>
     </ToastProvider>
   );
 }

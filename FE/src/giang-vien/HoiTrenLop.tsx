@@ -1,3 +1,4 @@
+import { appOrigin, copyText } from "../shared/native";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import QRCode from "qrcode";
@@ -511,7 +512,7 @@ export function DieuKhienPhien() {
   }, [id]);
   const code = view?.session.code;
   useEffect(() => {
-    if (code) QRCode.toDataURL(`${window.location.origin}/sinh-vien/lop-truc-tiep?ma=${code}`, { margin: 1, width: 180 }).then(setQr);
+    if (code) QRCode.toDataURL(`${appOrigin()}/sinh-vien/lop-truc-tiep?ma=${code}`, { margin: 1, width: 180 }).then(setQr);
   }, [code]);
   useEffect(() => {
     if (view?.state.phase === "ENDED") navigate(`/giang-vien/lop-truc-tiep/${id}/ket-qua`, { replace: true });
@@ -558,7 +559,7 @@ export function DieuKhienPhien() {
               <p className="small muted">Sinh viên mở mục "Lớp học trực tiếp" và nhập mã này để vào phiên.</p>
               <button
                 className="btn sm mt-s"
-                onClick={() => navigator.clipboard?.writeText(session.code).then(() => toast("Đã sao chép mã"))}
+                onClick={() => copyText(session.code).then(() => toast("Đã sao chép mã"))}
               >
                 <Copy size={14} /> Sao chép mã
               </button>

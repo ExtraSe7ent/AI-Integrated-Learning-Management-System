@@ -15,6 +15,7 @@ import {
   KeyRound,
   LayoutGrid,
   LogOut,
+  Menu as MenuIcon,
   MessageSquareWarning,
   Radio,
   UserRound,
@@ -29,6 +30,7 @@ import type { NotificationList, Role } from "../api/types";
 import { ROLE_HOME, useAccount } from "./AccountProvider";
 import { Field, Modal, useAction } from "./UI";
 import { initials } from "./format";
+import { registerBackHandler, useBackClose } from "./native";
 
 type NavItem = { to: string; label: string; icon: ReactNode; count?: number };
 
@@ -87,6 +89,7 @@ function Shell({ role }: { role: Role }) {
   const { account, logout } = useAccount();
   const navigate = useNavigate();
   const [menu, setMenu] = useState(false);
+  const [drawer, setDrawer] = useState(false);
   const [panel, setPanel] = useState(false);
   const [changing, setChanging] = useState(false);
   const [notes, setNotes] = useState<NotificationList>({ unread: 0, items: [] });
@@ -102,18 +105,28 @@ function Shell({ role }: { role: Role }) {
     if (role === "giang-vien") lecturerApi.pendingAppeals().then(setAppeals).catch(() => undefined);
   }, [role, notes.unread]);
 
+  useEffect(() => {
+    if (!drawer) return;
+    return registerBackHandler(() => setDrawer(false));
+  }, [drawer]);
+  useEffect(() => {
+    if (!menu) return;
+    return registerBackHandler(() => setMenu(false));
+  }, [menu]);
+
   const items = NAV[role].map((item) => (item.to.endsWith("phuc-khao") ? { ...item, count: appeals } : item));
 
   return (
     <div className="shell">
-      <aside className="sidebar">
+      {drawer && <div className="drawer-backdrop" onClick={() => setDrawer(false)} aria-hidden="true" />}
+      <aside className={`sidebar ${drawer ? "open" : ""}`}>
         <a className="brand" href={ROLE_HOME[role]}>
           <img src="/brand/vju-logo-tron.png" alt="" width={44} height={44} />
           VJU Learning
         </a>
         <nav aria-label="Điều hướng">
           {items.map((item) => (
-            <NavLink key={item.to} to={item.to} className={({ isActive }) => (isActive ? "active" : "")}>
+            <NavLink key={item.to} to={item.to} onClick={() => setDrawer(false)} className={({ isActive }) => (isActive ? "active" : "")}>
               {item.icon}
               {item.label}
               {item.count ? <span className="count">{item.count}</span> : null}
@@ -122,6 +135,13 @@ function Shell({ role }: { role: Role }) {
         </nav>
       </aside>
       <header className="topbar">
+        <button className="hamburger" onClick={() => setDrawer(true)} aria-label="Mở menu" aria-expanded={drawer}>
+          <MenuIcon size={24} />
+        </button>
+        <a className="brand mobile-brand" href={ROLE_HOME[role]}>
+          <img src="/brand/vju-logo-tron.png" alt="" width={32} height={32} />
+          VJU Learning
+        </a>
         <div className="spacer" />
         <div className="bell-wrap">
           <button className={`bell ${panel ? "on" : ""}`} onClick={() => setPanel((p) => !p)} aria-label="Thông báo" aria-expanded={panel}>
@@ -209,6 +229,7 @@ function NotificationPanel({
   onOpen: (link?: string) => void;
 }) {
   const { run } = useAction();
+  useBackClose(onClose);
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       const popup = document.querySelector(".notif-popup");

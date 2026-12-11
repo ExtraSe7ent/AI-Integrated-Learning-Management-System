@@ -5,6 +5,7 @@ import { openFile } from "../api/client";
 import type { FeedbackView } from "../api/types";
 import { Drawer, Loading, useAction, useLoad } from "./UI";
 import { dateTime } from "./format";
+import { useBackClose } from "./native";
 
 /** Nhãn trạng thái góp ý như mỗi bên nhìn thấy (Hình 46, 52). */
 export function feedbackLabel(f: FeedbackView, side: "lecturer" | "leader"): { text: string; tone: string } {
@@ -89,6 +90,7 @@ export function FeedbackDetail({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  useBackClose(onClose);
   const { data, setData, error } = useLoad(() => feedbackApi.get(id), [id]);
   const { run, busy } = useAction();
   const [mode, setMode] = useState<"keep" | "fixed" | undefined>();

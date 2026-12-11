@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, ChevronLeft, ChevronRight, Download, Maximize2, Minimize2 } from "lucide-react";
-import * as pdfjs from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
+import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { fetchFile, openFile } from "../api/client";
+import { setImmersive, useBackClose } from "./native";
 import type { SlideInfo } from "../api/types";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -41,6 +42,38 @@ export function SlideViewer({
   const isPdf = slide.fileName.toLowerCase().endsWith(".pdf");
   const furthest = useRef(startPage);
   const [thumbs, setThumbs] = useState<string[]>([]);
+  // Nút điều khiển phủ lên slide (điện thoại): tự ẩn sau vài giây, chạm vào slide để hiện lại.
+  const [ui, setUi] = useState(true);
+  const [vp, setVp] = useState(0);
+  const hideTimer = useRef<number>();
+  const touch = useRef<{ x: number; y: number }>();
+
+  const poke = useCallback(() => {
+    setUi(true);
+    window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => setUi(false), 2800);
+  }, []);
+  useEffect(() => {
+    poke();
+    return () => window.clearTimeout(hideTimer.current);
+  }, [poke]);
+  useEffect(() => {
+    const bump = () => setVp((n) => n + 1);
+    window.addEventListener("resize", bump);
+    window.addEventListener("orientationchange", bump);
+    return () => {
+      window.removeEventListener("resize", bump);
+      window.removeEventListener("orientationchange", bump);
+    };
+  }, []);
+  useBackClose(() => setFull(false), full);
+  useEffect(() => {
+    if (!full) return;
+    setImmersive(true);
+    return () => {
+      setImmersive(false);
+    };
+  }, [full]);
 
   useEffect(() => {
     if (!isPdf) return;
@@ -56,10 +89,10 @@ export function SlideViewer({
     return () => { alive = false; };
   }, [slide.url, isPdf]);
 
-  const renderPage = useCallback(async (doc: pdfjs.PDFDocumentProxy, pageNum: number, canvas: HTMLCanvasElement, maxWidth: number) => {
+  const renderPage = useCallback(async (doc: pdfjs.PDFDocumentProxy, pageNum: number, canvas: HTMLCanvasElement, maxWidth: number, maxHeight = Infinity) => {
     const p = await doc.getPage(pageNum);
     const base = p.getViewport({ scale: 1 });
-    const scale = (maxWidth / base.width) * window.devicePixelRatio;
+    const scale = Math.min(maxWidth / base.width, maxHeight / base.height) * window.devicePixelRatio;
     const viewport = p.getViewport({ scale });
     canvas.width = viewport.width;
     canvas.height = viewport.height;
@@ -73,13 +106,16 @@ export function SlideViewer({
     let cancelled = false;
     const canvas = mainCanvas.current;
     const parent = canvas.parentElement;
-    const maxWidth = full ? window.innerWidth - 80 : Math.min((parent?.clientWidth ?? 800) - 20, 900);
+    const narrow = window.innerWidth <= 820 || window.innerHeight <= 520;
+    // Điện thoại: slide phủ kín chiều ngang khung; toàn màn hình: vừa khít cả chiều ngang lẫn chiều dọc.
+    const maxWidth = full ? window.innerWidth - (narrow ? 0 : 80) : narrow ? (parent?.clientWidth ?? 360) : Math.min((parent?.clientWidth ?? 800) - 20, 900);
+    const maxHeight = full ? window.innerHeight - (narrow ? 0 : 160) : Infinity;
     (async () => {
       if (cancelled) return;
-      await renderPage(doc, page, canvas, maxWidth);
+      await renderPage(doc, page, canvas, maxWidth, maxHeight);
     })();
     return () => { cancelled = true; };
-  }, [doc, page, full, renderPage]);
+  }, [doc, page, full, vp, renderPage]);
 
   useEffect(() => {
     if (!doc) return;
@@ -120,6 +156,7 @@ export function SlideViewer({
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
       if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); goTo(page + 1); }
       else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); goTo(page - 1); }
       else if (e.key === "Escape" && full) { e.preventDefault(); setFull(false); }
@@ -154,9 +191,31 @@ export function SlideViewer({
     );
   }
 
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    touch.current = { x: t.clientX, y: t.clientY };
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const start = touch.current;
+    touch.current = undefined;
+    if ((e.target as HTMLElement).closest("button") || !start) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      goTo(dx < 0 ? page + 1 : page - 1);
+      poke();
+    } else if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+      if (ui) {
+        window.clearTimeout(hideTimer.current);
+        setUi(false);
+      } else poke();
+    }
+  };
+
   const slideArea = (
     <div className={`slide-single ${full ? "slide-full" : ""}`}>
-      <div className="slide-stage">
+      <div className="slide-stage" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {pages > 1 && (
           <button className="slide-arrow left" onClick={() => goTo(page - 1)} disabled={page <= 1} aria-label="Trang trước">
             <ChevronLeft size={24} />
@@ -167,6 +226,11 @@ export function SlideViewer({
           {!doc && !error && <div className="muted" style={{ padding: 40 }}>Đang mở slide…</div>}
           <canvas ref={mainCanvas} aria-label={`Trang ${page}`} />
         </div>
+        {pages > 1 && (
+          <span className="slide-count">
+            {page} / {pages}
+          </span>
+        )}
         {pages > 1 && (
           <button className="slide-arrow right" onClick={() => goTo(page + 1)} disabled={page >= pages} aria-label="Trang sau">
             <ChevronRight size={24} />
@@ -192,7 +256,7 @@ export function SlideViewer({
 
   if (full) {
     return (
-      <div className="viewer full">
+      <div className={`viewer full ${ui ? "" : "ui-off"}`}>
         <div className="viewer-bar">
           <span className="grow strong">{slide.fileName}</span>
           <span className="small muted">Trang {page} / {pages}</span>
@@ -205,7 +269,7 @@ export function SlideViewer({
   }
 
   return (
-    <div className="viewer">
+    <div className={`viewer ${ui ? "" : "ui-off"}`}>
       <div className="viewer-bar">
         <span className="grow strong">{slide.fileName}</span>
         {slide.pending && <span className="badge green">Đã tải lên</span>}

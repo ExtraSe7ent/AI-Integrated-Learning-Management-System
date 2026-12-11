@@ -3,6 +3,9 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { Check, CircleAlert, Eye, EyeOff, LifeBuoy, LoaderCircle, Lock, TriangleAlert } from "lucide-react";
 import { authApi } from "../api/endpoints";
 import { ApiError } from "../api/client";
+import { getApiBase, setApiBase } from "../api/base";
+import { Modal } from "./UI";
+import { useBackClose } from "./native";
 import { ROLE_HOME, useAccount } from "./AccountProvider";
 import { initials } from "./format";
 
@@ -119,6 +122,7 @@ function loginNotice(err: unknown): AuthNotice {
 
 /** Hộp thoại "Khôi phục tài khoản" (Figma 07): không có nút đóng, chỉ có "Đã hiểu". */
 function RecoverDialog({ onClose }: { onClose: () => void }) {
+  useBackClose(onClose);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", key);
@@ -137,6 +141,29 @@ function RecoverDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** Đổi địa chỉ máy chủ (chỉ hiện ở bản Android) để demo với BE chạy trên máy hoặc trên cloud. */
+function ServerDialog({ onClose }: { onClose: () => void }) {
+  const [value, setValue] = useState(getApiBase());
+  return (
+    <Modal title="Địa chỉ máy chủ" onClose={onClose}>
+      <p className="muted">Ví dụ: https://vju-lms-backend.onrender.com hoặc http://10.0.2.2:8080 (emulator nối BE trên máy tính). Để trống để dùng địa chỉ mặc định.</p>
+      <input className="input" value={value} onChange={(e) => setValue(e.target.value)} placeholder="https://…" autoCapitalize="off" autoCorrect="off" />
+      <div className="actions">
+        <button className="btn" onClick={onClose}>Hủy</button>
+        <button
+          className="btn primary"
+          onClick={() => {
+            setApiBase(value);
+            window.location.reload();
+          }}
+        >
+          Lưu
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 /** Đăng nhập (Figma 01 – 07). */
 export function DangNhap() {
   const { account, login } = useAccount();
@@ -147,6 +174,14 @@ export function DangNhap() {
   const [notice, setNotice] = useState<AuthNotice>();
   const [busy, setBusy] = useState(false);
   const [recover, setRecover] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [server, setServer] = useState(false);
+
+  useEffect(() => {
+    if (!busy) return setSlow(false);
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, [busy]);
 
   if (account) return <Navigate to={account.mustChange ? "/dat-mat-khau" : ROLE_HOME[account.role]} replace />;
 
@@ -213,7 +248,7 @@ export function DangNhap() {
               {busy ? (
                 <>
                   <LoaderCircle size={20} className="spin" />
-                  Đang đăng nhập…
+                  {slow ? "Đang kết nối máy chủ, vui lòng chờ…" : "Đang đăng nhập…"}
                 </>
               ) : (
                 "Đăng nhập"
@@ -221,9 +256,15 @@ export function DangNhap() {
             </button>
             <div className="auth-status">{notice && <AuthAlert notice={notice} />}</div>
           </div>
+          {getApiBase() !== "" || /^https?:\/\/localhost$/.test(window.location.origin) ? (
+            <button type="button" className="auth-link" style={{ marginTop: 12 }} onClick={() => setServer(true)}>
+              Máy chủ: {getApiBase() || "mặc định"} · Đổi
+            </button>
+          ) : null}
         </form>
       </section>
       {recover && <RecoverDialog onClose={() => setRecover(false)} />}
+      {server && <ServerDialog onClose={() => setServer(false)} />}
     </div>
   );
 }

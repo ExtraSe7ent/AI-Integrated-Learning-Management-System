@@ -1,3 +1,4 @@
+import { apiUrl as mediaUrl } from "../api/base";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, ExternalLink, Maximize, Minimize, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import type { VideoInfo } from "../api/types";
@@ -478,7 +479,7 @@ async function vimeoEngine(target: HTMLElement, video: VideoInfo, start: number,
 async function html5Engine(target: HTMLElement, video: VideoInfo, start: number, autoPlay: boolean, on: Events): Promise<Engine> {
   if (!video.streamUrl) throw new Error("no stream");
   const el = document.createElement("video");
-  el.src = video.streamUrl;
+  el.src = mediaUrl(video.streamUrl);
   el.preload = "metadata";
   el.playsInline = true;
   el.autoplay = autoPlay;

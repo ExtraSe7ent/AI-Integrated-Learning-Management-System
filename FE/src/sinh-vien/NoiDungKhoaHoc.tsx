@@ -1,3 +1,4 @@
+import { openExternal } from "../shared/native";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowRight, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronUp, Download, Eye, ExternalLink, FileText, Link2, Lock, Play, Sparkles, Video } from "lucide-react";
@@ -357,7 +358,7 @@ function References({ refs, preview, onChanged }: { refs: ReferenceView[]; previ
             className="btn sm"
             onClick={() => {
               mark(r);
-              if (r.kind === "LINK") window.open(r.url, "_blank", "noopener");
+              if (r.kind === "LINK") openExternal(r.url!);
               else openFile(`/api/files/references/${r.id}`, r.fileName);
             }}
           >
