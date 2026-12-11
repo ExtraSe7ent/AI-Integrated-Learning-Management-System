@@ -14,7 +14,7 @@ services:
       - key: DB_PORT
         value: "5432"
       - key: DB_NAME
-        value: postgres
+        sync: false
       - key: DB_USER
         sync: false
       - key: DB_PASSWORD
