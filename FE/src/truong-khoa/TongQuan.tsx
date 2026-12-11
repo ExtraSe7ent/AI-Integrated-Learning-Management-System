@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { BookOpen, ChevronRight, CircleCheckBig, Plus, TriangleAlert, UserPlus, Users } from "lucide-react";
+import { BookOpen, ChevronRight, CircleCheckBig, Plus, TrendingDown, Users } from "lucide-react";
 import { deanApi } from "../api/endpoints";
 import { Loading, useLoad } from "../shared/UI";
 
@@ -27,53 +27,51 @@ export function TongQuanKhoa() {
       </div>
 
       {/* Stat cards with icons */}
-      <div className="grid-3">
-        <div className="card stat row" style={{ gap: 14 }}>
-          <span className="icon-box" style={{ background: "var(--red-soft)", color: "var(--red)" }}><BookOpen size={18} /></span>
+      <div className="grid-3 kpis">
+        <div className="card kpi">
+          <span className="icon-tile red xl" style={{ background: "#f1e2dd" }}><BookOpen size={22} /></span>
           <div>
-            <span className="value">{String(data.courses).padStart(2, "0")}</span>
-            <span className="label">Khóa học</span>
+            <div className="value">{String(data.courses).padStart(2, "0")}</div>
+            <div className="label">Khóa học</div>
           </div>
         </div>
-        <div className="card stat row" style={{ gap: 14 }}>
-          <span className="icon-box" style={{ background: "var(--sand)" }}><Users size={18} /></span>
+        <div className="card kpi">
+          <span className="icon-tile gray xl"><Users size={22} /></span>
           <div>
-            <span className="value">{data.students}</span>
-            <span className="label">Sinh viên</span>
+            <div className="value">{data.students}</div>
+            <div className="label">Sinh viên</div>
           </div>
         </div>
-        <div className="card stat row" style={{ gap: 14 }}>
-          <span className="icon-box" style={{ background: "var(--sage)", color: "var(--green)" }}><CircleCheckBig size={18} /></span>
+        <div className="card kpi">
+          <span className="icon-tile sand xl"><CircleCheckBig size={22} /></span>
           <div>
-            <span className="value">{data.completion}%</span>
-            <span className="label">Hoàn thành tự học</span>
+            <div className="value">{data.completion}%</div>
+            <div className="label">Hoàn thành tự học</div>
           </div>
         </div>
       </div>
 
       {/* Việc cần xử lý */}
-      <h2 className="mt mb">Việc cần xử lý</h2>
-      <div className="card flat">
-        {data.tasks.length === 0 && <div className="list-item muted">Không có việc cần xử lý.</div>}
+      <h2 className="section-h">Việc cần xử lý</h2>
+      <div className="card task-list">
+        {data.tasks.length === 0 && <div className="task-row muted">Không có việc cần xử lý.</div>}
         {data.tasks.map((t) => (
-          <div key={t.courseId + t.kind} className="list-item click" onClick={() => navigate(`/truong-khoa/hoc-phan/${t.courseId}`)}>
-            <span className="icon-box" style={{ color: t.kind === "EMPTY" ? "var(--amber)" : "var(--red)" }}>
-              {t.kind === "EMPTY" ? <UserPlus size={16} /> : <TriangleAlert size={16} />}
-            </span>
+          <div key={t.courseId + t.kind} className="task-row click" onClick={() => navigate(`/truong-khoa/hoc-phan/${t.courseId}`)}>
+            <span className="icon-tile sand lg">{t.kind === "EMPTY" ? <Users size={20} /> : <TrendingDown size={20} />}</span>
             <div className="grow">
-              <div className="strong">{t.title}</div>
-              <div className="small muted">{t.detail}</div>
+              <div className="name">{t.title}</div>
+              <div className="sub">{t.detail}</div>
             </div>
             <span className="feedback-dot" />
-            <ChevronRight size={16} className="muted" />
+            <ChevronRight size={20} />
           </div>
         ))}
       </div>
 
       {/* Tình hình các khóa học */}
-      <h2 className="mt mb">Tình hình các khóa học</h2>
-      <div className="card flat">
-        <table className="table">
+      <h2 className="section-h">Tình hình các khóa học</h2>
+      <div className="card flat pb8">
+        <table className="table rows-60">
           <thead>
             <tr>
               <th>Khóa học</th>
@@ -93,10 +91,10 @@ export function TongQuanKhoa() {
                   {c.completion === undefined ? (
                     <span className="muted">—</span>
                   ) : (
-                    <span className={c.completion < (data.completion || 70) ? "red strong" : ""}>{c.completion}%</span>
+                    <span className={c.completion < (data.completion || 70) ? "red cell-strong" : ""}>{c.completion}%</span>
                   )}
                 </td>
-                <td><ChevronRight size={16} className="muted" /></td>
+                <td><ChevronRight size={18} className="muted" /></td>
               </tr>
             ))}
           </tbody>

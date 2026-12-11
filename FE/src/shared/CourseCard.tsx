@@ -15,11 +15,20 @@ export function CourseCardView({
   children,
   chips,
   index = 0,
+  lecturerLine,
+  detail,
+  progress,
 }: {
   course: Card;
   children?: ReactNode;
   chips?: ReactNode;
   index?: number;
+  /** Replaces the lecturer line (e.g. "TS. A · 36 sinh viên"). */
+  lecturerLine?: ReactNode;
+  /** Replaces the default "sinh viên / bài học" row. */
+  detail?: ReactNode;
+  /** Progress bar with its own label instead of the percentage. */
+  progress?: { value: number; label: string };
 }) {
   const theme = coverTheme(index);
   return (
@@ -37,16 +46,24 @@ export function CourseCardView({
           <StatusBadge status={course.status} />
         </div>
         <h3 className="course-name">{course.name}</h3>
-        <p className="course-lecturer">{course.lecturerName ?? "Chưa phân công"}</p>
-        <div className="course-detail">
-          <span>
-            <Users size={15} /> {course.studentCount} sinh viên
-          </span>
-          <span>
-            <BookOpen size={15} /> {course.lessonCount} bài học
-          </span>
-        </div>
-        {course.progress !== undefined && (
+        <p className="course-lecturer">{lecturerLine ?? course.lecturerName ?? "Chưa phân công"}</p>
+        {detail ?? (
+          <div className="course-detail">
+            <span>
+              <Users size={15} /> {course.studentCount} sinh viên
+            </span>
+            <span>
+              <BookOpen size={15} /> {course.lessonCount} bài học
+            </span>
+          </div>
+        )}
+        {progress && (
+          <div className="course-progress">
+            <Progress value={progress.value} />
+            <span className="course-progress-label">{progress.label}</span>
+          </div>
+        )}
+        {!progress && course.progress !== undefined && (
           <div className="course-progress">
             <Progress value={course.progress} />
             <span className="course-progress-label">{course.progress}%</span>

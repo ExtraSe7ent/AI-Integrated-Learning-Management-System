@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Check, ChevronDown, ChevronLeft, ChevronUp, Download, Eye, ExternalLink, FileText, Link2, Lock, Play, Video } from "lucide-react";
-import { lessonApi, studentApi } from "../api/endpoints";
+import { ArrowRight, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronUp, Download, Eye, ExternalLink, FileText, Link2, Lock, Play, Sparkles, Video } from "lucide-react";
+import { lessonApi, studentApi, studyAssistApi } from "../api/endpoints";
 import { openFile, sendKeepalive } from "../api/client";
-import type { Activity, CourseOutline, ReferenceView, StudentLesson, VideoChapterDesc, WatchInfo } from "../api/types";
+import type { Activity, CourseOutline, ReferenceView, StudentLesson, TutorAnswer, VideoChapterDesc, WatchInfo } from "../api/types";
 import { SlideViewer } from "../shared/SlideViewer";
 import { SlideDescriptionPanel, VideoDescriptionPanel } from "../shared/DescriptionPanel";
 import { Empty, Loading, Progress, useLoad } from "../shared/UI";
@@ -68,6 +68,7 @@ function CoursePage({
   const key = (params.get("muc") as Key) ?? "SLIDE";
   const lesson = useLoad(() => (lessonId ? lessonLoader(lessonId) : Promise.resolve(undefined)), [lessonId]);
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [panel, setPanel] = useState<"outline" | "assistant">("outline");
   const [finished, setFinished] = useState(false);
   const [progress, setProgress] = useState<number>();
 
@@ -135,10 +136,22 @@ function CoursePage({
         </div>
       </section>
       <aside className="side-col">
-        <div className="panel-head">
-          <span className="strong red">Nội dung bài học</span>
+        <div className="side-col-header">
+          <div className="tabs" style={{ marginBottom: 0, flex: 1 }}>
+            <button className={panel === "outline" ? "on" : ""} onClick={() => setPanel("outline")}>
+              Nội dung bài học
+            </button>
+            {!preview && (
+              <button className={panel === "assistant" ? "on" : ""} onClick={() => setPanel("assistant")}>
+                <Sparkles size={16} /> Trợ lý AI
+              </button>
+            )}
+          </div>
         </div>
-        {lessons.map((l) => {
+        {panel === "assistant" && lessonId && lesson.data ? (
+          <LessonAssistant lessonId={lessonId} title={lesson.data.title} pages={lesson.data.slide?.pages} />
+        ) : (
+        lessons.map((l) => {
           const expanded = open[l.id];
           return (
             <div key={l.id} className="outline-lesson">
@@ -169,7 +182,8 @@ function CoursePage({
                 ))}
             </div>
           );
-        })}
+        })
+        )}
       </aside>
     </div>
   );
@@ -472,6 +486,71 @@ function VideoView({
     <div className="video-desc-wrap">
       {videoContent}
       <VideoDescriptionPanel summary={video.description} chapters={chapters} currentSeconds={currentSeconds} />
+    </div>
+  );
+}
+
+const ASSISTANT_SUGGESTIONS = ["Tóm tắt ý chính của bài này", "Giải thích lại khái niệm khó nhất trong bài", "Cho tôi vài câu hỏi để ôn lại bài này"];
+
+/** Tab "Trợ lý AI" trong trang bài học (Figma 02 · 03 · Bố cục 70-30): chỉ trả lời từ học liệu của bài. */
+function LessonAssistant({ lessonId, title, pages }: { lessonId: string; title: string; pages?: number }) {
+  const [turns, setTurns] = useState<{ q: string; a: TutorAnswer }[]>([]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  useEffect(() => setTurns([]), [lessonId]);
+  const ask = async (text: string) => {
+    const q = text.trim();
+    if (!q || busy) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const a = await studyAssistApi.ask(lessonId, q);
+      setTurns((t) => [...t, { q, a }]);
+      setInput("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="lesson-assistant">
+      <span className="tag gray">
+        Đang xem: {title.split(":")[0]}
+        {pages ? ` · ${pages} trang` : ""}
+      </span>
+      {turns.length === 0 ? (
+        <>
+          <h3>Bạn có câu hỏi về bài học này?</h3>
+          <p className="small-13 muted">AI chỉ trả lời dựa trên học liệu của khóa và có thể mắc lỗi. Hãy kiểm tra nguồn.</p>
+          {ASSISTANT_SUGGESTIONS.map((s) => (
+            <button key={s} className="chat-suggestion" onClick={() => ask(s)} disabled={busy}>
+              {s} <ArrowRight size={16} />
+            </button>
+          ))}
+        </>
+      ) : (
+        <div className="lesson-assistant-thread">
+          {turns.map((t, i) => (
+            <div key={i}>
+              <div className="chat-msg user">{t.q}</div>
+              <div className="chat-msg assistant">
+                {t.a.answer}
+                {t.a.pages.length > 0 && <div className="small-13 muted">Nguồn: trang {t.a.pages.join(", ")}</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {busy && <p className="small-13 muted">Đang tìm trong học liệu…</p>}
+      {error && <div className="notice red">{error}</div>}
+      <div className="chat-compose lesson-assistant-input">
+        <input className="input" placeholder="Hỏi về nội dung bài học…" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask(input)} />
+        <button className="btn primary chat-send" disabled={busy || !input.trim()} onClick={() => ask(input)} aria-label="Gửi">
+          <ArrowUp size={18} />
+        </button>
+      </div>
     </div>
   );
 }

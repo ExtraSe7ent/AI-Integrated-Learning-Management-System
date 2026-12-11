@@ -1,21 +1,27 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { QuanLyTaiKhoan } from "./Admin/QuanLyTaiKhoan";
-import { GopYHocLieu } from "./Giangvien/GopY";
-import { DanhSachPhien, DieuKhienPhien, KetQuaPhien, TaoPhien } from "./Giangvien/HoiTrenLop";
-import { KhoaGiangDay, NoiDungKhoaHocGV } from "./Giangvien/KhoaGiangDay";
-import { ChiTietPhucKhao, PhucKhao } from "./Giangvien/PhucKhao";
-import { TheoDoi } from "./Giangvien/TheoDoi";
-import { TongQuanGiangVien } from "./Giangvien/TongQuan";
-import { KetQua } from "./Sinhvien/KetQua";
-import { KhoaHoc } from "./Sinhvien/KhoaHoc";
-import { NhapMa, PhienTrucTiep } from "./Sinhvien/LopTrucTiep";
-import { NoiDungKhoaHoc, XemNhuSinhVien } from "./Sinhvien/NoiDungKhoaHoc";
-import { TongQuan } from "./Sinhvien/TongQuan";
-import { ChiTietKhoaHoc } from "./Truongkhoa/ChiTietKhoaHoc";
-import { HocPhan, TaoKhoaHoc } from "./Truongkhoa/HocPhan";
-import { TongQuanKhoa } from "./Truongkhoa/TongQuan";
-import { ChuanHoa, ChuanHoaHocLieu } from "./Truongnhomhp/ChuanHoa";
-import { TongQuanTruongNhom } from "./Truongnhomhp/TongQuan";
+import { NhacHan, NhatKyNhacHan } from "./admin/NhacHan";
+import { QuanLyTaiKhoan } from "./admin/QuanLyTaiKhoan";
+import { ChamNhap } from "./giang-vien/ChamNhap";
+import { GopYHocLieu } from "./giang-vien/GopY";
+import { DanhSachPhien, DieuKhienPhien, KetQuaPhien, TaoPhien } from "./giang-vien/HoiTrenLop";
+import { KhoaGiangDay, NoiDungKhoaHocGV } from "./giang-vien/KhoaGiangDay";
+import { PhanTich } from "./giang-vien/PhanTich";
+import { ChiTietPhucKhao, PhucKhao } from "./giang-vien/PhucKhao";
+import { TheoDoi } from "./giang-vien/TheoDoi";
+import { TroLyAIGiangVien } from "./giang-vien/TroLyAI";
+import { TongQuanGiangVien } from "./giang-vien/TongQuan";
+import { KetQua } from "./sinh-vien/KetQua";
+import { KhoaHoc } from "./sinh-vien/KhoaHoc";
+import { NhapMa, PhienTrucTiep } from "./sinh-vien/LopTrucTiep";
+import { LuyenTap } from "./sinh-vien/LuyenTap";
+import { NoiDungKhoaHoc, XemNhuSinhVien } from "./sinh-vien/NoiDungKhoaHoc";
+import { TongQuan } from "./sinh-vien/TongQuan";
+import { TroLyAI } from "./sinh-vien/TroLyAI";
+import { ChiTietKhoaHoc } from "./truong-khoa/ChiTietKhoaHoc";
+import { HocPhan, TaoKhoaHoc } from "./truong-khoa/HocPhan";
+import { TongQuanKhoa } from "./truong-khoa/TongQuan";
+import { ChuanHoa, ChuanHoaHocLieu } from "./truong-nhom-hp/ChuanHoa";
+import { TongQuanTruongNhom } from "./truong-nhom-hp/TongQuan";
 import { DangNhap, DatMatKhau, HoSo } from "./shared/Account";
 import { KetNoiAgent } from "./shared/KetNoiAgent";
 import { AccountProvider, ROLE_HOME, useAccount } from "./shared/AccountProvider";
@@ -46,6 +52,8 @@ export default function App() {
               <Route path="lop-truc-tiep" element={<NhapMa />} />
               <Route path="lop-truc-tiep/:sessionId" element={<PhienTrucTiep />} />
               <Route path="ket-qua" element={<KetQua />} />
+              <Route path="tro-ly-ai" element={<TroLyAI />} />
+              <Route path="luyen-tap" element={<LuyenTap />} />
               <Route path="ho-so" element={<HoSo />} />
             </Route>
 
@@ -63,6 +71,9 @@ export default function App() {
               <Route path="theo-doi" element={<TheoDoi />} />
               <Route path="phuc-khao" element={<PhucKhao />} />
               <Route path="phuc-khao/:id" element={<ChiTietPhucKhao />} />
+              <Route path="tro-ly-ai" element={<TroLyAIGiangVien />} />
+              <Route path="cham-nhap" element={<ChamNhap />} />
+              <Route path="phan-tich" element={<PhanTich />} />
               <Route path="ket-noi-ai" element={<KetNoiAgent />} />
               <Route path="ho-so" element={<HoSo />} />
             </Route>
@@ -88,6 +99,8 @@ export default function App() {
             <Route path="/admin" element={<RoleLayout role="admin" />}>
               <Route index element={<Navigate to="tai-khoan" replace />} />
               <Route path="tai-khoan" element={<QuanLyTaiKhoan />} />
+              <Route path="nhac-han" element={<NhacHan />} />
+              <Route path="nhac-han/nhat-ky" element={<NhatKyNhacHan />} />
               <Route path="ho-so" element={<HoSo />} />
             </Route>
 

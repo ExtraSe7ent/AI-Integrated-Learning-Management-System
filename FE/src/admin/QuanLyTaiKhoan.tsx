@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
-import { FileSpreadsheet, MoreHorizontal, Search, Upload, X } from "lucide-react";
+import { CircleAlert, Check, Download, FileSpreadsheet, MoreHorizontal, Search, Upload } from "lucide-react";
 import { adminApi, type ImportRow } from "../api/endpoints";
 import type { Account, Role, RowIssue } from "../api/types";
 import { download, pick, readSheet } from "../shared/excel";
-import { Confirm, Drawer, Empty, Field, Loading, Modal, Pager, useAction, useLoad, useToast } from "../shared/UI";
-import { dateTime, initials } from "../shared/format";
+import { Confirm, Drawer, Empty, Loading, Modal, Pager, useAction, useLoad, useToast } from "../shared/UI";
+import { date, dateTime, initials } from "../shared/format";
 
 const ROLES: { code: Role; label: string }[] = [
   { code: "sinh-vien", label: "Sinh viên" },
@@ -23,6 +23,7 @@ export function QuanLyTaiKhoan() {
   const [page, setPage] = useState(0);
   const [detail, setDetail] = useState<string>();
   const [importing, setImporting] = useState(false);
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
   const toast = useToast();
   const active = status === "" ? undefined : status === "active";
   const { data, error, reload } = useLoad(
@@ -58,7 +59,7 @@ export function QuanLyTaiKhoan() {
             }}
           />
         </div>
-        <select className={`select ${role ? "filter-active" : ""}`} style={{ width: 180 }} value={role} onChange={(e) => { setRole(e.target.value); setPage(0); }} aria-label="Vai trò">
+        <select className={`select ${role ? "filter-active" : ""}`} style={{ width: 200 }} value={role} onChange={(e) => { setRole(e.target.value); setPage(0); }} aria-label="Vai trò">
           <option value="">Tất cả vai trò</option>
           {ROLES.map((r) => (
             <option key={r.code} value={r.code}>
@@ -66,18 +67,18 @@ export function QuanLyTaiKhoan() {
             </option>
           ))}
         </select>
-        <select className={`select ${status ? "filter-active" : ""}`} style={{ width: 180 }} value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} aria-label="Trạng thái">
+        <select className={`select ${status ? "filter-active" : ""}`} style={{ width: 200 }} value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} aria-label="Trạng thái">
           <option value="">Tất cả trạng thái</option>
           <option value="active">Đang hoạt động</option>
           <option value="inactive">Vô hiệu hóa</option>
         </select>
         {filtered && (
-          <>
-            <span className="muted">{data?.totalElements ?? 0} kết quả</span>
+          <span className="filters-end">
             <button className="link" onClick={reset}>
               Xóa bộ lọc
             </button>
-          </>
+            <span className="muted">{data?.totalElements ?? 0} kết quả</span>
+          </span>
         )}
         {!filtered && <span className="muted" style={{ marginLeft: "auto" }}>{data?.totalElements ?? 0} tài khoản</span>}
       </div>
@@ -101,13 +102,13 @@ export function QuanLyTaiKhoan() {
               </thead>
               <tbody>
                 {data.content.map((a) => (
-                  <tr key={a.id} className="click" onClick={() => setDetail(a.id)}>
+                  <tr key={a.id} className={`click ${fresh.has(a.id) ? "new" : ""}`} onClick={() => setDetail(a.id)}>
                     <td>
-                      <div className="row">
+                      <div className="person">
                         <span className="avatar">{initials(a.name)}</span>
                         <div>
-                          <div className="strong">{a.name}</div>
-                          <div className="small muted">{a.email}</div>
+                          <div className="name">{a.name}</div>
+                          <div className="sub">{a.email}</div>
                         </div>
                       </div>
                     </td>
@@ -118,8 +119,8 @@ export function QuanLyTaiKhoan() {
                       <span className={`badge dot ${a.active ? "green" : ""}`}>{a.active ? "Đang hoạt động" : "Vô hiệu hóa"}</span>
                     </td>
                     <td>
-                      <button className="btn ghost sm" aria-label="Thao tác">
-                        <MoreHorizontal size={16} />
+                      <button className="row-action" aria-label="Thao tác">
+                        <MoreHorizontal size={18} />
                       </button>
                     </td>
                   </tr>
@@ -149,8 +150,9 @@ export function QuanLyTaiKhoan() {
       {importing && (
         <ImportAccounts
           onClose={() => setImporting(false)}
-          onImported={(message) => {
+          onImported={(message, codes) => {
             setImporting(false);
+            setFresh(new Set(codes));
             toast(message);
             reload();
           }}
@@ -196,73 +198,71 @@ function AccountDetail({ id, onClose, onChanged, onDeleted }: { id: string; onCl
         </>
       }
     >
-      <div className="row mb">
-        <span className="avatar lg">{initials(data.name)}</span>
-        <div>
-          <h2>{data.name}</h2>
-          <div className="muted">{data.email}</div>
-        </div>
-      </div>
-      <div className="card stack">
-        <h3>Thông tin chung</h3>
-        <div className="grid-2">
+      <div className="drawer-stack">
+        <div className="drawer-identity">
+          <span className="avatar">{initials(data.name)}</span>
           <div>
-            <div className="small muted">Mã tài khoản</div>
-            <div className="strong">{data.id}</div>
-          </div>
-          <div>
-            <div className="small muted">Đơn vị</div>
-            <div className="strong">{data.unit ?? "–"}</div>
-          </div>
-          <div>
-            <div className="small muted">Ngày tạo</div>
-            <div className="strong">{dateTime(data.createdAt)}</div>
-          </div>
-          <div>
-            <div className="small muted">Đăng nhập gần nhất</div>
-            <div className="strong">{data.lastLoginAt ? dateTime(data.lastLoginAt) : "Chưa đăng nhập"}</div>
+            <div className="name">{data.name}</div>
+            <div className="sub">{data.email}</div>
           </div>
         </div>
-      </div>
-      <div className="card stack mt">
-        <h3>Vai trò</h3>
-        <select className="select" value={chosen} onChange={(e) => setRole(e.target.value as Role)}>
+        <div className="drawer-title">Thông tin</div>
+        <div className="drawer-row">
+          <span className="k">Mã tài khoản</span>
+          <span className="v">{data.id}</span>
+        </div>
+        <div className="drawer-row">
+          <span className="k">Đơn vị</span>
+          <span className="v">{data.unit ?? "–"}</span>
+        </div>
+        <div className="drawer-row">
+          <span className="k">Ngày tạo</span>
+          <span className="v">{date(data.createdAt)}</span>
+        </div>
+        <div className="drawer-row">
+          <span className="k">Đăng nhập gần nhất</span>
+          <span className="v">{data.lastLoginAt ? dateTime(data.lastLoginAt) : "Chưa đăng nhập"}</span>
+        </div>
+        <div className="drawer-title">Vai trò</div>
+        <select className="select" value={chosen} onChange={(e) => setRole(e.target.value as Role)} aria-label="Vai trò">
           {ROLES.map((r) => (
             <option key={r.code} value={r.code}>
               {r.label}
             </option>
           ))}
         </select>
-      </div>
-      <div className="card stack mt">
-        <h3>Mật khẩu</h3>
-        <p className="small muted">Gửi mật khẩu tạm qua email; tài khoản phải đổi mật khẩu ở lần đăng nhập tiếp theo.</p>
-        {temporary && <div className="notice amber">Chưa cấu hình máy chủ email. Mật khẩu tạm: <strong>{temporary}</strong></div>}
-        <button className="btn" style={{ alignSelf: "flex-start" }} onClick={() => setDialog("reset")}>
-          Đặt lại mật khẩu
-        </button>
-      </div>
-      <div className="card stack mt">
-        <h3>Trạng thái</h3>
-        <span className={`badge dot ${data.active ? "green" : ""}`} style={{ alignSelf: "flex-start" }}>
-          {data.active ? "Đang hoạt động" : "Vô hiệu hóa"}
-        </span>
-        {data.active ? (
-          <button className="btn" style={{ alignSelf: "flex-start" }} onClick={() => setDialog("deactivate")}>
-            Vô hiệu hóa
-          </button>
-        ) : (
-          <button className="btn" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={async () => update(await run(() => adminApi.activate(id), "Đã kích hoạt lại tài khoản"))}>
-            Kích hoạt lại
-          </button>
+        <div className="drawer-title">Mật khẩu</div>
+        {temporary && (
+          <div className="notice amber">
+            Chưa cấu hình máy chủ email. Mật khẩu tạm: <strong>{temporary}</strong>
+          </div>
         )}
-      </div>
-      <div className="card stack mt" style={{ borderColor: "var(--red-line)" }}>
-        <h3 className="red">Xóa tài khoản</h3>
-        <p className="small muted">Xóa hẳn tài khoản khỏi hệ thống, không thể hoàn tác. Nếu chỉ cần chặn đăng nhập, hãy dùng "Vô hiệu hóa".</p>
-        <button className="btn danger" style={{ alignSelf: "flex-start" }} onClick={() => setDialog("delete")}>
-          Xóa tài khoản
-        </button>
+        <div className="drawer-row action">
+          <span className="k">Gửi mật khẩu tạm qua email</span>
+          <button className="btn" onClick={() => setDialog("reset")}>
+            Đặt lại mật khẩu
+          </button>
+        </div>
+        <div className="drawer-title">Trạng thái</div>
+        <div className="drawer-row action">
+          <span className={`badge dot ${data.active ? "green" : ""}`}>{data.active ? "Đang hoạt động" : "Vô hiệu hóa"}</span>
+          {data.active ? (
+            <button className="btn" onClick={() => setDialog("deactivate")}>
+              Vô hiệu hóa
+            </button>
+          ) : (
+            <button className="btn" disabled={busy} onClick={async () => update(await run(() => adminApi.activate(id), "Đã kích hoạt lại tài khoản"))}>
+              Kích hoạt lại
+            </button>
+          )}
+        </div>
+        <div className="drawer-title">Xóa tài khoản</div>
+        <div className="drawer-row action">
+          <span className="k">Không thể hoàn tác</span>
+          <button className="btn danger-outline" onClick={() => setDialog("delete")}>
+            Xóa tài khoản
+          </button>
+        </div>
       </div>
 
       {dialog === "reset" && (
@@ -287,7 +287,6 @@ function AccountDetail({ id, onClose, onChanged, onDeleted }: { id: string; onCl
         <Confirm
           title={`Vô hiệu hóa tài khoản ${data.id}?`}
           confirm="Vô hiệu hóa"
-          danger
           busy={busy}
           onClose={() => setDialog(undefined)}
           onConfirm={async () => {
@@ -295,15 +294,19 @@ function AccountDetail({ id, onClose, onChanged, onDeleted }: { id: string; onCl
             setDialog(undefined);
           }}
         >
-          Tài khoản bị chặn đăng nhập, dữ liệu học tập được giữ nguyên và có thể kích hoạt lại sau.
+          Tài khoản bị chặn đăng nhập. Dữ liệu học tập được giữ nguyên và có thể kích hoạt lại sau.
         </Confirm>
       )}
       {dialog === "delete" && (
         <Modal title={`Xóa tài khoản ${data.id}?`} onClose={() => setDialog(undefined)}>
-          <p className="muted">
-            Hành động này không thể hoàn tác. Nhập <strong>{data.id}</strong> để xác nhận.
-          </p>
-          <input className="input mt" value={confirmCode} onChange={(e) => setConfirmCode(e.target.value)} aria-label="Nhập mã tài khoản để xác nhận" />
+          <p className="muted">Hành động này không thể hoàn tác. Nhập {data.id} để xác nhận.</p>
+          <input
+            className="input mt"
+            placeholder={`Nhập ${data.id}`}
+            value={confirmCode}
+            onChange={(e) => setConfirmCode(e.target.value)}
+            aria-label="Nhập mã tài khoản để xác nhận"
+          />
           <div className="actions">
             <button className="btn" onClick={() => setDialog(undefined)}>
               Hủy
@@ -325,7 +328,7 @@ function AccountDetail({ id, onClose, onChanged, onDeleted }: { id: string; onCl
 }
 
 /** Panel "Import tài khoản": chọn file, kiểm tra dữ liệu, nhập các dòng hợp lệ (Hình 65 – 66). */
-function ImportAccounts({ onClose, onImported }: { onClose: () => void; onImported: (message: string) => void }) {
+function ImportAccounts({ onClose, onImported }: { onClose: () => void; onImported: (message: string, codes: string[]) => void }) {
   const [role, setRole] = useState<Role>("sinh-vien");
   const [fileName, setFileName] = useState<string>();
   const [rows, setRows] = useState<ImportRow[]>([]);
@@ -358,7 +361,6 @@ function ImportAccounts({ onClose, onImported }: { onClose: () => void; onImport
   return (
     <Drawer
       title="Import tài khoản"
-      wide
       onClose={onClose}
       footer={
         <>
@@ -382,7 +384,7 @@ function ImportAccounts({ onClose, onImported }: { onClose: () => void; onImport
               disabled={busy || check.valid === 0}
               onClick={async () => {
                 const result = await run(() => adminApi.importAccounts(role, rows));
-                if (result) onImported(result.message);
+                if (result) onImported(result.message, rows.filter((r) => !check.issues.some((i) => i.row === r.row)).map((r) => r.code));
               }}
             >
               Nhập {check.valid} tài khoản
@@ -391,29 +393,29 @@ function ImportAccounts({ onClose, onImported }: { onClose: () => void; onImport
         </>
       }
     >
-      <div className="stack">
-        <Field label="Loại tài khoản">
-          <select className="select" value={role} onChange={(e) => { setRole(e.target.value as Role); setCheck(undefined); }}>
-            {ROLES.map((r) => (
-              <option key={r.code} value={r.code}>
-                {r.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <div className="row between">
-          <span className="muted">Cột bắt buộc: Mã, Họ tên, Email</span>
+      <div className="drawer-stack">
+        <div className="drawer-title">Loại tài khoản</div>
+        <select className="select" value={role} onChange={(e) => { setRole(e.target.value as Role); setCheck(undefined); }} aria-label="Loại tài khoản">
+          {ROLES.map((r) => (
+            <option key={r.code} value={r.code}>
+              {r.label}
+            </option>
+          ))}
+        </select>
+        <div className="drawer-row">
+          <span className="k small-13">Cột bắt buộc: Mã, Họ tên, Email</span>
           <button
-            className="link"
+            className="link icon-link"
             onClick={() =>
               download("mau-import-tai-khoan.xlsx", "Tài khoản", ["Mã", "Họ tên", "Email", "Đơn vị", "Ngành"], [
                 ["23110200", "Nguyễn Văn A", "23110200@example.edu", "Khoa Công nghệ tiên tiến", "Kỹ thuật phần mềm"],
               ])
             }
           >
-            Tải file mẫu
+            <Download size={16} /> Tải file mẫu
           </button>
         </div>
+        <div className="drawer-title">File Excel (.xlsx)</div>
         <input
           ref={input}
           type="file"
@@ -426,23 +428,21 @@ function ImportAccounts({ onClose, onImported }: { onClose: () => void; onImport
           }}
         />
         {fileName ? (
-          <div className="card row">
-            <FileSpreadsheet size={20} className="green" />
+          <div className="import-file">
+            <span className="icon-tile red">
+              <FileSpreadsheet size={18} />
+            </span>
             <div className="grow">
-              <div className="strong">{fileName}</div>
-              <div className="small muted">{rows.length} dòng</div>
+              <div className="name">{fileName}</div>
+              <div className="sub">{rows.length} dòng</div>
             </div>
-            <button className="btn sm" onClick={() => input.current?.click()}>
+            <button className="link" onClick={() => input.current?.click()}>
               Đổi file
-            </button>
-            <button className="btn ghost sm" aria-label="Bỏ file" onClick={() => { setFileName(undefined); setRows([]); setCheck(undefined); }}>
-              <X size={14} />
             </button>
           </div>
         ) : (
           <div
-            className="empty"
-            style={{ border: `1.5px dashed ${drag ? "var(--red)" : "var(--line)"}`, borderRadius: 12 }}
+            className={`import-drop ${drag ? "drag" : ""}`}
             onDragOver={(e) => {
               e.preventDefault();
               setDrag(true);
@@ -455,38 +455,56 @@ function ImportAccounts({ onClose, onImported }: { onClose: () => void; onImport
               if (f) load(f);
             }}
           >
-            <Upload size={28} />
-            <h3>Kéo thả file .xlsx vào đây</h3>
-            <button className="btn mt-s" onClick={() => input.current?.click()}>
+            <span className="icon-tile red lg">
+              <Upload size={20} />
+            </span>
+            <div className="title">Kéo thả file .xlsx vào đây</div>
+            <div className="sub">hoặc</div>
+            <button className="btn" onClick={() => input.current?.click()}>
               Chọn file
             </button>
           </div>
         )}
         {check && (
           <>
-            <div className="grid-2">
-              <div className="card stat">
-                <span className="value green">{check.valid}</span>
-                <span className="label">dòng hợp lệ</span>
+            <div className="grid-2 import-stats">
+              <div className="import-stat">
+                <span className="icon-tile green lg">
+                  <Check size={20} />
+                </span>
+                <div>
+                  <div className="value">{check.valid}</div>
+                  <div className="sub">Hợp lệ</div>
+                </div>
               </div>
-              <div className="card stat">
-                <span className="value">{check.issues.length}</span>
-                <span className="label">dòng có lỗi</span>
+              <div className="import-stat">
+                <span className="icon-tile red lg">
+                  <CircleAlert size={20} />
+                </span>
+                <div>
+                  <div className="value">{check.issues.length}</div>
+                  <div className="sub">Có lỗi</div>
+                </div>
               </div>
             </div>
             {check.issues.length > 0 && (
-              <div className="card">
-                <h3 className="mb">Cần sửa trong file</h3>
-                {check.issues.map((i) => (
-                  <div key={i.row} className="small" style={{ padding: "3px 0" }}>
-                    <strong>
-                      Dòng {i.row} · {i.code}
-                    </strong>
-                    : <span className="red">{i.message}</span>
-                  </div>
-                ))}
-                <p className="small muted mt-s">Các dòng lỗi sẽ được bỏ qua khi nhập.</p>
-              </div>
+              <>
+                <div className="drawer-title">Cần sửa trong file</div>
+                <div className="import-issues">
+                  {check.issues.map((i) => (
+                    <div key={i.row} className="issue">
+                      <CircleAlert size={16} />
+                      <div>
+                        <div className="name">
+                          Dòng {i.row} · {i.code}
+                        </div>
+                        <div className="sub">{i.message}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="small-13 muted">{check.issues.length} dòng lỗi sẽ được bỏ qua khi nhập.</p>
+              </>
             )}
           </>
         )}

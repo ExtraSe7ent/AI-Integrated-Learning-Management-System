@@ -37,9 +37,6 @@ export function checkVideo(file: File): string | undefined {
   return undefined;
 }
 
-export function isVideoFile(file: File) {
-  return VIDEO_TYPES.includes(file.name.split(".").pop()?.toLowerCase() ?? "") || file.type.startsWith("video/");
-}
 
 export function defaultTitle(fileName: string) {
   const dot = fileName.lastIndexOf(".");

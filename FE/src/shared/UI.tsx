@@ -164,8 +164,8 @@ export function Drawer({
       <aside className={`drawer ${wide ? "wide" : ""}`} role="dialog" aria-modal="true">
         <header>
           <h2>{title}</h2>
-          <button className="btn ghost sm" onClick={onClose} aria-label="Đóng">
-            <X size={16} />
+          <button className="row-action" onClick={onClose} aria-label="Đóng">
+            <X size={18} />
           </button>
         </header>
         <div className="body">{children}</div>

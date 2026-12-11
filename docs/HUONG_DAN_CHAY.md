@@ -10,9 +10,9 @@ BE/   Spring Boot 3.5 (Java 17+), cùng cách chia tầng với nhánh main
   rest/ (interface: @RequestMapping, @PreAuthorize, @Operation) ─ rest/impl/ (@RestController) ─ wrapper/ (DTO)
   common/ (dao, exception, web, jpa) · security/ (JWT, Role, AccessPolicy) · config/ (DataSeeder, Security) · ai/
 FE/   React 18 + Vite + TypeScript, chia thư mục theo vai trò như main
-  Sinhvien/ Giangvien/ Truongnhomhp/ Truongkhoa/ Admin/ shared/ api/ styles/
+  sinh-vien/ giang-vien/ truong-nhom-hp/ truong-khoa/ admin/ shared/ api/ styles/
 MCP/  Dịch vụ MCP (Node) cho ứng dụng AI của giảng viên, nối với BE qua /internal/agent/**
-docs/test-cases/   Kịch bản test (Excel + Markdown)
+docs/              Kịch bản test (Excel + Markdown)
 ```
 
 ## Chạy trên máy
@@ -57,7 +57,7 @@ cd FE && npx tsc --noEmit && npm run build
 cd MCP && npm test        # 28 test của dịch vụ MCP
 ```
 
-Kịch bản test thủ công: `docs/test-cases/VJU_Learning_Test_Cases.xlsx` (189 ca, 7 sheet, theo mẫu cột ID, Module, Tiêu đề, Precondition, Steps, Test Data, Expected Result, Status).
+Kịch bản test thủ công: `docs/VJU_Learning_Test_Cases.xlsx` (189 ca, 7 sheet, theo mẫu cột ID, Module, Tiêu đề, Precondition, Steps, Test Data, Expected Result, Status).
 
 ## Biến môi trường
 

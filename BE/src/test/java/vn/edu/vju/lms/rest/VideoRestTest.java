@@ -48,8 +48,8 @@ class VideoRestTest extends AbstractApiTest {
     @Test
     void studentWatchesAVideoInTheLessonAndTheSystemRemembersWhere() throws Exception {
         String lesson = cse301Lesson(1);
-        JsonNode refs = getAs(STUDENT, "/api/student/lessons/" + lesson).path("references");
-        // Videos come first; the video that failed processing is not shown to students.
+        // Students get videos in their own list; the video that failed processing is not shown to them.
+        JsonNode refs = getAs(STUDENT, "/api/student/lessons/" + lesson).path("videos");
         assertThat(refs.get(0).path("kind").asText()).isEqualTo("VIDEO");
         assertThat(video(refs, "Huong_dan_Swagger")).isNull();
         JsonNode yt = video(refs, "REST API là gì? · IBM Technology");
@@ -81,7 +81,7 @@ class VideoRestTest extends AbstractApiTest {
         assertThat(end.path("completed").asBoolean()).isTrue();
         assertThat(end.path("percent").asInt()).isEqualTo(100);
 
-        JsonNode again = video(getAs(STUDENT, "/api/student/lessons/" + lesson).path("references"), "Demo Postman bài 1");
+        JsonNode again = video(getAs(STUDENT, "/api/student/lessons/" + lesson).path("videos"), "Demo Postman bài 1");
         assertThat(again.path("watch").path("completed").asBoolean()).isTrue();
         assertThat(again.path("opened").asBoolean()).isTrue();
 
@@ -91,7 +91,7 @@ class VideoRestTest extends AbstractApiTest {
         assertThat(staff.path("totalStudents").asInt()).isEqualTo(36);
         assertThat(staff.path("video").path("addedBy").asText()).isEqualTo("TS. Nguyễn Minh Anh");
         JsonNode outline = getAs(STUDENT, "/api/student/courses/" + courseId(LECTURER, "/api/lecturer/courses", "CSE301") + "/outline");
-        assertThat(outline.toString()).contains("Video, PDF, Link");
+        assertThat(outline.toString()).contains("\"subtitle\":\"2 video\"").contains("PDF, Link");
     }
 
     @Test

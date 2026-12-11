@@ -1,7 +1,6 @@
 package vn.edu.vju.lms.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -12,7 +11,6 @@ import lombok.NoArgsConstructor;
  */
 @Data
 @NoArgsConstructor
-@AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class GradeItem {
 
@@ -29,4 +27,16 @@ public class GradeItem {
     private String aiComment;
 
     private boolean manual;
+
+    /** The lecturer's note when approving an AI essay draft ("Chấm nháp và phản hồi"). */
+    private String lecturerComment;
+
+    public GradeItem(double points, double max, String status, Double aiPoints, String aiComment, boolean manual) {
+        this.points = points;
+        this.max = max;
+        this.status = status;
+        this.aiPoints = aiPoints;
+        this.aiComment = aiComment;
+        this.manual = manual;
+    }
 }

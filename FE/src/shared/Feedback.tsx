@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { BellRing, CheckCircle2, ExternalLink, FileText } from "lucide-react";
+import { BellRing, ExternalLink, FileText, Send, X } from "lucide-react";
 import { feedbackApi } from "../api/endpoints";
 import { openFile } from "../api/client";
 import type { FeedbackView } from "../api/types";
-import { Drawer, Field, Loading, useAction, useLoad } from "./UI";
+import { Drawer, Loading, useAction, useLoad } from "./UI";
 import { dateTime } from "./format";
 
 /** Nhãn trạng thái góp ý như mỗi bên nhìn thấy (Hình 46, 52). */
@@ -31,16 +31,12 @@ export function needsLeader(f: FeedbackView) {
 export function FeedbackRow({ f, side, onOpen }: { f: FeedbackView; side: "lecturer" | "leader"; onOpen: () => void }) {
   const label = feedbackLabel(f, side);
   return (
-    <div className="list-item click" onClick={onOpen}>
-      <div className="grow">
-        <div className="row between">
-          <span className="strong">{f.targetLabel}</span>
-          <span className={`badge ${label.tone}`}>{label.text}</span>
-        </div>
-        <div className="small muted">{f.lessonTitle}</div>
-        <div className="small" style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-          {f.content}
-        </div>
+    <div className="fb-row" onClick={onOpen}>
+      <div className="title">{f.targetLabel}</div>
+      <div className="content">{f.content}</div>
+      <div className={`state ${label.tone}`}>
+        <span className="dot" />
+        {label.text}
       </div>
     </div>
   );
@@ -60,11 +56,12 @@ export function Thread({ f, me }: { f: FeedbackView; me?: string }) {
   return (
     <div className="thread">
       {f.messages.map((m) => (
-        <div key={m.id} className={`bubble ${m.authorId === me ? "mine" : ""}`}>
+        <div key={m.id} className="msg">
           <div className="who">
-            {m.authorName} · {m.authorRole} · {KIND[m.kind] ?? m.kind} · {dateTime(m.createdAt)}
+            <span title={`${m.authorRole} · ${KIND[m.kind] ?? m.kind}`}>{m.authorId === me ? "Bạn" : m.authorName}</span>
+            <span className="time">{dateTime(m.createdAt)}</span>
           </div>
-          <div style={{ whiteSpace: "pre-wrap" }}>{m.content}</div>
+          <div className="bubble">{m.content}</div>
         </div>
       ))}
     </div>
@@ -110,37 +107,65 @@ export function FeedbackDetail({
 
   if (!data) return <Drawer title="Góp ý học liệu" onClose={onClose}><Loading error={error} /></Drawer>;
   const label = feedbackLabel(data, side);
+  const reply = side === "leader" && (data.status === "KEPT" || data.status === "FIXED");
 
   return (
-    <Drawer title="Chi tiết góp ý" onClose={onClose} wide>
-      <div className="stack">
-        <div className="row between">
-          <div>
-            <div className="strong">{data.targetLabel}</div>
-            <div className="small muted">
-              {data.courseCode} · {data.lessonTitle}
-            </div>
-          </div>
-          <span className={`badge ${label.tone}`}>{label.text}</span>
-        </div>
-        <div className="small muted">
-          {side === "lecturer" ? `Người gửi: ${data.leaderName} · Trưởng nhóm HP` : `Giảng viên: ${data.lecturerName}`} · Gửi lúc{" "}
-          {dateTime(data.createdAt)}
-        </div>
-        {onOpenMaterial && (
-          <button className="btn" style={{ alignSelf: "flex-start" }} onClick={() => onOpenMaterial(data)}>
-            <ExternalLink size={15} /> Mở học liệu
+    <>
+      <div className="drawer-overlay" onClick={onClose} />
+      <aside className="drawer compose" role="dialog" aria-modal="true" aria-labelledby="feedback-title">
+        <div className="compose-head">
+          <h2 id="feedback-title">{data.targetLabel}</h2>
+          <button className="row-action" onClick={onClose} aria-label="Đóng">
+            <X size={18} />
           </button>
-        )}
-        <h3 className="mt-s">Nội dung trao đổi</h3>
-        <Thread f={data} me={me} />
+        </div>
+
+        <section className="compose-section">
+          <div className="compose-title">Nội dung được góp ý</div>
+          <div className="compose-kv">
+            <div>
+              <span>Bài học</span>
+              <strong>{data.lessonTitle}</strong>
+            </div>
+            <div>
+              <span>Học liệu</span>
+              <strong>{data.targetLabel}</strong>
+            </div>
+            <div>
+              <span>Trạng thái</span>
+              <strong>
+                <span className={`tag ${label.tone === "green" ? "green" : label.tone === "amber" ? "amber" : "gray"}`}>{label.text}</span>
+              </strong>
+            </div>
+            <div>
+              <span>{side === "lecturer" ? "Người gửi" : "Giảng viên"}</span>
+              <strong>{side === "lecturer" ? `${data.leaderName} · Trưởng nhóm HP` : data.lecturerName}</strong>
+            </div>
+            {side === "leader" && data.status === "OPEN" && (
+              <div>
+                <span>Lần nhắc gần nhất</span>
+                <strong>{data.lastRemindedAt ? dateTime(data.lastRemindedAt) : "Chưa nhắc"}</strong>
+              </div>
+            )}
+          </div>
+          {onOpenMaterial && (
+            <button className="btn sm" style={{ alignSelf: "flex-start" }} onClick={() => onOpenMaterial(data)}>
+              <ExternalLink size={16} /> Mở học liệu
+            </button>
+          )}
+        </section>
+
+        <section className="compose-section">
+          <div className="compose-title">Trao đổi</div>
+          <Thread f={data} me={me} />
+        </section>
 
         {side === "lecturer" && data.status === "OPEN" && (
-          <div className="card mt">
+          <section className="compose-section">
             {!mode && (
               <>
-                <p className="muted mb">Bạn sửa học liệu theo góp ý, hoặc giữ nguyên kèm lý do để trưởng nhóm xem xét.</p>
-                <div className="row">
+                <p className="small-13 muted">Bạn sửa học liệu theo góp ý, hoặc giữ nguyên kèm lý do để trưởng nhóm xem xét.</p>
+                <div className="compose-actions">
                   <button className="btn" onClick={() => setMode("keep")}>
                     Giữ nguyên
                   </button>
@@ -151,97 +176,110 @@ export function FeedbackDetail({
               </>
             )}
             {mode === "keep" && (
-              <div className="stack">
-                <Field label="Lý do giữ nguyên" hint="Bắt buộc nhập. Trưởng nhóm sẽ đọc và quyết định đóng hay trao đổi tiếp.">
-                  <textarea className="textarea" value={text} onChange={(e) => setText(e.target.value)} />
-                </Field>
-                <div className="row">
+              <>
+                <div className="compose-title">Lý do giữ nguyên</div>
+                <textarea className="compose-field" aria-label="Lý do giữ nguyên" value={text} onChange={(e) => setText(e.target.value)} />
+                <p className="small-13 muted">Bắt buộc nhập. Trưởng nhóm sẽ đọc và quyết định đóng hay trao đổi tiếp.</p>
+                <div className="compose-actions">
                   <button className="btn" onClick={() => setMode(undefined)}>
                     Hủy
                   </button>
                   <button className="btn primary" disabled={busy || !text.trim()} onClick={() => act(() => feedbackApi.keep(id, text), "Đã gửi lý do giữ nguyên")}>
-                    Gửi lý do
+                    <Send size={16} /> Gửi lý do
                   </button>
                 </div>
-              </div>
+              </>
             )}
             {mode === "fixed" && (
-              <div className="stack">
-                <Field label="Chọn bản đã sửa">
-                  <select className="select" value={file} onChange={(e) => setFile(e.target.value)}>
-                    <option value="">Không đính kèm tệp</option>
-                    {files.map((f) => (
-                      <option key={f}>{f}</option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Ghi chú cho trưởng nhóm">
-                  <textarea className="textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder="Ví dụ: Đã bổ sung ví dụ ở trang 2." />
-                </Field>
-                <div className="row">
+              <>
+                <div className="compose-title">Chọn bản đã sửa</div>
+                <select className="select" aria-label="Chọn bản đã sửa" value={file} onChange={(e) => setFile(e.target.value)}>
+                  <option value="">Không đính kèm tệp</option>
+                  {files.map((f) => (
+                    <option key={f}>{f}</option>
+                  ))}
+                </select>
+                <textarea
+                  className="compose-field"
+                  aria-label="Ghi chú cho trưởng nhóm"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder="Ví dụ: Đã bổ sung ví dụ ở trang 2."
+                />
+                <div className="compose-actions">
                   <button className="btn" onClick={() => setMode(undefined)}>
                     Hủy
                   </button>
                   <button className="btn primary" disabled={busy} onClick={() => act(() => feedbackApi.fixed(id, file, text), "Đã gửi, đã sửa")}>
-                    Gửi, đã sửa
+                    <Send size={16} /> Gửi, đã sửa
                   </button>
                 </div>
-              </div>
+              </>
             )}
-          </div>
+          </section>
         )}
         {side === "lecturer" && (data.status === "KEPT" || data.status === "FIXED") && (
           <div className="notice blue">Bạn không cần làm gì thêm. Bạn sẽ nhận thông báo khi trưởng nhóm phản hồi.</div>
         )}
 
         {side === "leader" && data.status === "FIXED" && data.revisedFileName && (
-          <div className="card row">
-            <FileText size={18} className="red" />
+          <div className="import-file">
+            <span className="icon-tile red">
+              <FileText size={18} />
+            </span>
             <div className="grow">
-              <div className="small muted">Bản mới</div>
-              <div className="strong">{data.revisedFileName}</div>
-              <div className="small muted">{dateTime(data.updatedAt)}</div>
+              <div className="name">{data.revisedFileName}</div>
+              <div className="sub">Bản mới · {dateTime(data.updatedAt)}</div>
             </div>
             {onOpenMaterial && (
-              <button className="btn sm" onClick={() => onOpenMaterial(data)}>
+              <button className="link" onClick={() => onOpenMaterial(data)}>
                 Xem tệp mới
               </button>
             )}
           </div>
         )}
-        {side === "leader" && (data.status === "KEPT" || data.status === "FIXED") && (
-          <div className="card stack">
-            <Field label={data.status === "KEPT" ? "Trả lời giảng viên" : "Góp ý bổ sung"}>
-              <textarea className="textarea" value={text} onChange={(e) => setText(e.target.value)} />
-            </Field>
-            <div className="row wrap">
-              <button className="btn" disabled={busy || !text.trim()} onClick={() => act(() => feedbackApi.reply(id, text), "Đã gửi, góp ý được mở lại cho giảng viên")}>
-                {data.status === "KEPT" ? "Gửi trả lời" : "Gửi góp ý bổ sung"}
+        {reply && (
+          <section className="compose-section">
+            <div className="compose-title">{data.status === "KEPT" ? "Trả lời giảng viên" : "Góp ý bổ sung"}</div>
+            <textarea
+              className="compose-field"
+              aria-label={data.status === "KEPT" ? "Trả lời giảng viên" : "Góp ý bổ sung"}
+              placeholder={data.status === "KEPT" ? "Nhập trả lời cho giảng viên…" : "Nhập góp ý bổ sung…"}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+            <div className="compose-actions">
+              <button className="btn" disabled={busy} onClick={() => act(() => feedbackApi.close(id), "Đã xác nhận, góp ý đã đóng")}>
+                {data.status === "KEPT" ? "Đồng ý, đóng góp ý" : "Xác nhận đã ổn"}
               </button>
-              <button className="btn primary" disabled={busy} onClick={() => act(() => feedbackApi.close(id), "Đã xác nhận, góp ý đã đóng")}>
-                <CheckCircle2 size={15} /> {data.status === "KEPT" ? "Đồng ý, đóng góp ý" : "Xác nhận đã ổn"}
+              <button
+                className="btn primary"
+                disabled={busy || !text.trim()}
+                onClick={() => act(() => feedbackApi.reply(id, text), "Đã gửi, góp ý được mở lại cho giảng viên")}
+              >
+                <Send size={16} /> {data.status === "KEPT" ? "Gửi trả lời" : "Gửi góp ý bổ sung"}
               </button>
             </div>
-          </div>
+          </section>
         )}
         {side === "leader" && data.status === "OPEN" && (
-          <div className="card stack">
-            <div className="small muted">
-              Lần nhắc gần nhất: {data.lastRemindedAt ? dateTime(data.lastRemindedAt) : "Chưa nhắc"}
-            </div>
-            {!data.seenByLecturerAt ? (
-              <p className="muted">
-                {data.canRemind
+          <section className="compose-section">
+            <p className="small-13 muted">
+              {!data.seenByLecturerAt
+                ? data.canRemind
                   ? "Giảng viên chưa mở góp ý này sau hơn 24 giờ. Bạn có thể nhắc giảng viên, tối đa một lần mỗi 24 giờ."
-                  : "Giảng viên chưa mở góp ý. Bạn có thể nhắc khi góp ý đã gửi quá 24 giờ, tối đa một lần mỗi 24 giờ."}
-              </p>
-            ) : (
-              <p className="muted">Giảng viên đã xem góp ý, đang chờ giảng viên xử lý.</p>
-            )}
-            <button className="btn" style={{ alignSelf: "flex-start" }} disabled={busy || !data.canRemind} onClick={() => act(() => feedbackApi.remind(id), "Đã nhắc giảng viên")}>
-              <BellRing size={15} /> Nhắc giảng viên
-            </button>
-          </div>
+                  : "Giảng viên chưa mở góp ý. Bạn có thể nhắc khi góp ý đã gửi quá 24 giờ, tối đa một lần mỗi 24 giờ."
+                : "Giảng viên đã xem góp ý, đang chờ giảng viên xử lý."}
+            </p>
+            <div className="compose-actions">
+              <button className="btn" onClick={onClose}>
+                Đóng
+              </button>
+              <button className="btn primary" disabled={busy || !data.canRemind} onClick={() => act(() => feedbackApi.remind(id), "Đã nhắc giảng viên")}>
+                <BellRing size={16} /> Nhắc giảng viên
+              </button>
+            </div>
+          </section>
         )}
         {side === "leader" && data.status === "CLOSED" && (
           <div className="notice green row between">
@@ -251,8 +289,8 @@ export function FeedbackDetail({
             </button>
           </div>
         )}
-      </div>
-    </Drawer>
+      </aside>
+    </>
   );
 }
 

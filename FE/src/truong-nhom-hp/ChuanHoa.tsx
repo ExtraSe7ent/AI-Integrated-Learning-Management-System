@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { ArrowRight, BookOpen, MessageSquare, Reply } from "lucide-react";
 import { leaderApi } from "../api/endpoints";
 import { CourseCardView, CourseFilters } from "../shared/CourseCard";
 import { LessonWorkspace } from "../shared/LessonWorkspace";
@@ -22,10 +23,7 @@ export function ChuanHoa() {
   return (
     <>
       <div className="page-head">
-        <div>
-          <h1>Khóa học phụ trách chuẩn hoá</h1>
-          <p>Chỉ hiển thị các học phần bạn phụ trách chuẩn hoá. Học liệu dùng chung cho cả học phần.</p>
-        </div>
+        <h1>Khóa học phụ trách chuẩn hoá</h1>
       </div>
       <CourseFilters
         q={q}
@@ -48,22 +46,33 @@ export function ChuanHoa() {
             key={c.id}
             course={{ ...c, progress: undefined }}
             index={i}
-            chips={
-              <div className="row wrap">
-                <span className="badge red">{c.openFeedback} góp ý đang mở</span>
-                {c.newResponses ? <span className="badge amber">{c.newResponses} phản hồi mới</span> : null}
-                <span className="badge">
-                  Đã rà soát {c.reviewedLessons}/{c.lessonCount} bài
+            lecturerLine={`${c.lecturerName ?? "Chưa phân công"} · ${c.studentCount} sinh viên`}
+            detail={
+              <div className="course-detail">
+                <span>
+                  <MessageSquare size={15} /> {c.openFeedback} góp ý đang mở
                 </span>
+                {c.newResponses ? (
+                  <span>
+                    <Reply size={15} /> {c.newResponses} phản hồi mới
+                  </span>
+                ) : null}
               </div>
             }
+            progress={{
+              value: c.lessonCount ? Math.round(((c.reviewedLessons ?? 0) / c.lessonCount) * 100) : 0,
+              label: `Đã rà soát ${c.reviewedLessons ?? 0}/${c.lessonCount} bài`,
+            }}
           >
-            <button className="btn primary block" onClick={() => navigate(`/truong-nhom-hp/chuan-hoa/${c.id}`)}>
-              Chuẩn hoá học liệu
+            <button className="btn primary block course-cta" onClick={() => navigate(`/truong-nhom-hp/chuan-hoa/${c.id}`)}>
+              Chuẩn hoá học liệu <ArrowRight size={18} />
             </button>
           </CourseCardView>
         ))}
       </div>
+      <p className="info-line">
+        <BookOpen size={17} /> Chỉ hiển thị các học phần bạn phụ trách chuẩn hoá. Học liệu dùng chung cho cả học phần.
+      </p>
     </>
   );
 }

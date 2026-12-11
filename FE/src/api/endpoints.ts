@@ -216,3 +216,23 @@ export const adminApi = {
   importAccounts: (role: T.Role, rows: ImportRow[]) =>
     api<{ imported: number; totalAccounts: number; message: string }>("/api/admin/accounts/import", { body: { role, rows } }),
 };
+
+/** Hỗ trợ học tập (Figma "06 · AI"): nhắc hạn, trợ lý theo học liệu, luyện tập, chấm nháp, phân tích. */
+export const reminderApi = {
+  due: () => api<T.DueReminder[]>("/api/admin/reminders/due"),
+  send: () => api<T.ReminderScan>("/api/admin/reminders/send", { method: "POST" }),
+  log: () => api<T.ReminderEntry[]>("/api/admin/reminders/log"),
+};
+
+export const studyAssistApi = {
+  ask: (lessonId: string, question: string) => api<T.TutorAnswer>(`/api/student/assist/lessons/${lessonId}/ask`, { body: { question } }),
+  practice: (lessonId: string, fromPage: number, toPage: number, count = 3) =>
+    api<T.PracticeSet>(`/api/student/assist/lessons/${lessonId}/practice`, { body: { fromPage, toPage, count } }),
+};
+
+export const teachingAssistApi = {
+  drafts: (courseId: string) => api<T.EssayDraft[]>(`/api/lecturer/assist/courses/${courseId}/essay-drafts`),
+  approve: (attemptId: string, questionId: string, points: number, comment: string) =>
+    api<T.EssayDraft>(`/api/lecturer/assist/attempts/${attemptId}/questions/${questionId}/approve`, { body: { points, comment } }),
+  insights: (courseId: string) => api<T.CourseInsights>(`/api/lecturer/assist/courses/${courseId}/insights`),
+};

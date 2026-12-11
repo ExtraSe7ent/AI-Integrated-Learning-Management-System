@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { BellRing, BookOpenCheck, Download, Radio, Search, TriangleAlert, Users } from "lucide-react";
 import { lecturerApi } from "../api/endpoints";
 import type { GradebookView, Metric, TrackingView } from "../api/types";
-import { ResultsBody } from "../Sinhvien/KetQua";
+import { ResultsBody } from "../sinh-vien/KetQua";
 import { download } from "../shared/excel";
 import { Drawer, Empty, Loading, Progress, Tabs, useAction, useLoad } from "../shared/UI";
-import { lastAccess, num } from "../shared/format";
+import { date, lastAccess, num } from "../shared/format";
 
 type Tab = "overview" | "grades";
 
@@ -126,7 +126,124 @@ function Overview({ courseId }: { courseId: string }) {
           </table>
         )}
       </div>
+
+      <div className="grid-2 overview-cols mt">
+        <div className="card section-card">
+          <h2>Chuẩn bị trước giờ học</h2>
+          {data.preparationByLesson.length === 0 ? (
+            <Empty title="Chưa có bài học được công bố" />
+          ) : (
+            <table className="table compact">
+              <thead>
+                <tr>
+                  <th>Bài học</th>
+                  <th>Đã xem tài liệu</th>
+                  <th>Làm quiz trước giờ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.preparationByLesson.map((r) => (
+                  <tr key={r.lessonId}>
+                    <td>
+                      <div className="cell-strong">{r.title}</div>
+                      {r.date && <div className="small-13 muted">{date(r.date)}</div>}
+                    </td>
+                    <td>
+                      <Ratio done={r.slideDone} total={r.total} />
+                    </td>
+                    <td>{r.hasPre ? <Ratio done={r.preDone} total={r.total} /> : <span className="muted">—</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+        <div className="card section-card">
+          <h2>Kết quả phiên trên lớp</h2>
+          {data.sessions.length === 0 ? (
+            <Empty title="Chưa có phiên nào" />
+          ) : (
+            <table className="table compact">
+              <thead>
+                <tr>
+                  <th>Phiên</th>
+                  <th>Tham gia</th>
+                  <th>Đúng trung bình</th>
+                  <th>Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.sessions.map((s) => (
+                  <tr key={s.id}>
+                    <td>
+                      <Link className="link underline" to={`/giang-vien/lop-truc-tiep/${s.id}${s.status === "ENDED" ? "/ket-qua" : ""}`}>
+                        {s.code.replace(/(\d{3})(\d{3})/, "$1 $2")}
+                      </Link>
+                    </td>
+                    <td>
+                      {s.joined} / {s.total}
+                    </td>
+                    <td className="cell-strong">{s.accuracy === undefined || s.accuracy === null ? "—" : `${s.accuracy}%`}</td>
+                    <td>
+                      <span className={`tag ${s.status === "ENDED" ? "gray" : "green"}`}>{s.status === "ENDED" ? "Đã xong" : "Đang diễn ra"}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+
+      <div className="card section-card mt">
+        <h2>Bài tập & kiểm tra sau giờ học</h2>
+        {data.assignments.length === 0 ? (
+          <Empty title="Chưa có bài tập sau giờ học" />
+        ) : (
+          <table className="table compact">
+            <thead>
+              <tr>
+                <th>Bài tập / Kiểm tra</th>
+                <th>Hạn nộp</th>
+                <th>Đã nộp</th>
+                <th>Điểm trung bình</th>
+                <th>Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.assignments.map((a) => (
+                <tr key={a.lessonId}>
+                  <td>
+                    <div className="cell-strong">{a.title}</div>
+                    <div className="small-13 muted">{a.lessonTitle}</div>
+                  </td>
+                  <td>{a.due ? date(a.due) : "—"}</td>
+                  <td style={{ width: 220 }}>
+                    <Ratio done={a.submitted} total={a.total} />
+                  </td>
+                  <td className="red cell-strong">{a.average === undefined || a.average === null ? "—" : `${a.average} / ${a.max ?? 10}`}</td>
+                  <td>
+                    <span className={`tag ${a.open ? "green" : "gray"}`}>{a.open ? "Còn hạn" : "Hết hạn"}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
     </>
+  );
+}
+
+/** Thanh tỉ lệ "12 / 36" dùng trong các bảng theo dõi. */
+function Ratio({ done, total }: { done: number; total: number }) {
+  return (
+    <div className="ratio">
+      <Progress value={total ? Math.round((done * 100) / total) : 0} />
+      <span>
+        {done} / {total}
+      </span>
+    </div>
   );
 }
 

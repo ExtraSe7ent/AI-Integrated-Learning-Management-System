@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronDown, ChevronRight, Download, Eye, FileText, GripVertical, Link2, MessageSquarePlus, PanelRightClose, PanelRightOpen, Plus, Trash2, Upload } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Eye, FileText, GripVertical, Link2, MessageSquarePlus, PanelRightClose, PanelRightOpen, Plus, Send, Trash2, Upload, X } from "lucide-react";
 import { lessonApi } from "../api/endpoints";
 import { openFile } from "../api/client";
 import type { FeedbackView, LessonDetail, LessonItem, PendingChanges, QuestionView, ReferenceView } from "../api/types";
-import { CauHoi } from "../Giangvien/CauHoi";
+import { CauHoi } from "../giang-vien/CauHoi";
 import { useAccount } from "./AccountProvider";
 import { SlideDescriptionPanel, VideoDescriptionPanel } from "./DescriptionPanel";
 import { FeedbackDetail, FeedbackRow, needsLeader, openRevised } from "./Feedback";
@@ -65,15 +65,18 @@ export function LessonWorkspace({ courseId, side }: { courseId: string; side: Si
     <>
       <div className="crumbs">
         <Link to={lecturer ? "/giang-vien/khoa-hoc" : "/truong-nhom-hp/chuan-hoa"}>{lecturer ? "Khóa giảng dạy" : "Chuẩn hoá"}</Link>
-        <ChevronRight size={13} /> {d.courseCode} · {d.courseName}
+        <ChevronRight size={14} />
+        <span className="here">
+          {d.courseCode} · {d.courseName}
+        </span>
       </div>
       <div className="row between wrap" style={{ alignItems: "flex-start" }}>
         <div>
-          <div className="title-red">{d.lesson.title}</div>
-          <div className="row mt-s small">
-            {published ? <span className="badge dot green">Đã công bố</span> : <span className="badge dot">{lecturer ? "Nháp" : "Nháp · GV chưa công bố"}</span>}
+          <div className="lesson-h">{d.lesson.title}</div>
+          <div className="lesson-meta">
+            {published ? <span className="tag green">Đã công bố</span> : <span className="tag">{lecturer ? "Nháp" : "Nháp · GV chưa công bố"}</span>}
             <span className="muted">Cập nhật {date(d.lesson.updatedAt)}</span>
-            {!lecturer && <span className="muted">· {d.lecturerName}</span>}
+            {!lecturer && <span className="tag gray">{d.lecturerName}</span>}
             {lecturer && !published && <span className="muted">· Sinh viên chưa thấy bài này</span>}
             {lecturer && pending > 0 && <span className="badge amber">Có {pending} thay đổi chưa lưu</span>}
           </div>
@@ -202,8 +205,8 @@ export function LessonWorkspace({ courseId, side }: { courseId: string; side: Si
                 Góp ý <span className="num">{(feedback.data ?? []).filter((f) => f.status !== "CLOSED").length}</span>
               </button>
             </div>
-            <button className="btn ghost sm" onClick={() => setSideOpen(false)} title="Thu gọn">
-              <PanelRightClose size={16} /> Thu gọn
+            <button className="row-action" onClick={() => setSideOpen(false)} title="Thu gọn" aria-label="Thu gọn">
+              <PanelRightClose size={18} />
             </button>
           </div>
           {panel === "lessons" ? (
@@ -366,8 +369,8 @@ function LessonList({
   return (
     <div>
       {order.map((l) => (
+        <div key={l.id} className="lesson-row-wrap">
         <div
-          key={l.id}
           className={`lesson-row ${l.id === selected ? "on" : ""} ${over === l.id ? "drag-over" : ""}`}
           onClick={() => onSelect(l.id)}
           draggable={editable}
@@ -388,12 +391,16 @@ function LessonList({
               <span className="lesson-title">{l.title}</span>
               {l.openFeedback > 0 && <span className="feedback-dot" title={`${l.openFeedback} góp ý chưa xử lý`} />}
             </div>
-            <div className="small muted">
-              <span style={{ color: l.status === "PUBLISHED" ? "var(--green)" : undefined }}>●</span>{" "}
-              {l.status === "PUBLISHED" ? "Đã công bố" : "Nháp"} · {l.hasSlide ? `${l.slidePages ?? 0} trang` : "Chưa có slide"} ·{" "}
-              {l.questionCount} câu hỏi
+            <div className="lesson-status">
+              <span className={`status-dot ${l.status === "PUBLISHED" ? "green" : ""}`} />
+              {l.status === "PUBLISHED"
+                ? `Đã công bố · ${l.hasSlide ? `${l.slidePages ?? 0} trang` : "Chưa có slide"} · ${l.questionCount} câu hỏi`
+                : editable
+                  ? `Nháp · ${l.hasSlide ? `${l.slidePages ?? 0} trang` : "Chưa có slide"} · ${l.questionCount} câu hỏi`
+                  : "Nháp · GV chưa công bố"}
             </div>
           </div>
+        </div>
         </div>
       ))}
       {editable && (
@@ -411,12 +418,12 @@ function FeedbackPanel({ items, side, courseId, onOpen }: { items: FeedbackView[
   const shown = filter === "all" ? items : todo;
   return (
     <div>
-      <div className="row" style={{ padding: "10px 14px" }}>
+      <div className="fb-filters">
         <button className={`chip ${filter === "all" ? "on" : ""}`} onClick={() => setFilter("all")}>
-          Tất cả ({items.length})
+          Tất cả {items.length}
         </button>
         <button className={`chip ${filter === "todo" ? "on" : ""}`} onClick={() => setFilter("todo")}>
-          Cần xử lý ({todo.length})
+          Cần xử lý {todo.length}
         </button>
       </div>
       {shown.length === 0 && <p className="muted small" style={{ padding: "0 16px" }}>Chưa có góp ý.</p>}
@@ -502,7 +509,7 @@ function SlideTab({ d, side, onChanged, onPage, onFeedback }: { d: LessonDetail;
             </button>
           ) : (
             <button className="btn sm" onClick={onFeedback}>
-              <MessageSquarePlus size={14} /> Góp ý trang này
+              <MessageSquarePlus size={16} /> Góp ý trang này
             </button>
           )
         }
@@ -949,42 +956,66 @@ function ComposeFeedback({ d, target, onClose, onSent }: { d: LessonDetail; targ
   const [content, setContent] = useState("");
   const { run, busy } = useAction();
   return (
-    <Modal title="Góp ý cho giảng viên" onClose={onClose}>
-      <div className="card mt" style={{ background: "var(--ground)" }}>
-        <div className="small muted">Nội dung được góp ý</div>
-        <div>
-          <strong>Khóa học:</strong> {d.courseCode} · {d.courseName}
+    <>
+      <div className="drawer-overlay" onClick={onClose} />
+      <aside className="drawer compose" role="dialog" aria-modal="true" aria-labelledby="compose-title">
+        <div className="compose-head">
+          <h2 id="compose-title">Góp ý cho giảng viên</h2>
+          <button className="row-action" onClick={onClose} aria-label="Đóng">
+            <X size={18} />
+          </button>
         </div>
-        <div>
-          <strong>Giảng viên:</strong> {d.lecturerName}
-        </div>
-        <div>
-          <strong>Học liệu:</strong> {target.label}
-        </div>
-      </div>
-      <div className="stack mt">
-        <Field label="Nội dung góp ý" hint="Góp ý được gửi tới giảng viên; giảng viên là người chỉnh sửa học liệu.">
-          <textarea className="textarea" autoFocus value={content} onChange={(e) => setContent(e.target.value)} />
-        </Field>
-      </div>
-      <div className="actions">
-        <button className="btn" onClick={onClose}>
-          Hủy
-        </button>
-        <button
-          className="btn primary"
-          disabled={busy || !content.trim()}
-          onClick={async () => {
-            const sent = await run(() =>
-              lessonApi.sendFeedback(d.lesson.id, { targetType: target.type, targetId: target.id, targetLabel: target.label, content }),
-            );
-            if (sent) onSent();
-          }}
-        >
-          Gửi góp ý
-        </button>
-      </div>
-    </Modal>
+        <section className="compose-section">
+          <div className="compose-title">Nội dung được góp ý</div>
+          <div className="compose-kv">
+            <div>
+              <span>Khóa học</span>
+              <strong>{d.courseCode}</strong>
+            </div>
+            <div>
+              <span>Giảng viên</span>
+              <strong>{d.lecturerName}</strong>
+            </div>
+            <div>
+              <span>Bài học</span>
+              <strong>{d.lesson.title}</strong>
+            </div>
+            <div>
+              <span>Học liệu</span>
+              <strong>{target.label}</strong>
+            </div>
+          </div>
+        </section>
+        <section className="compose-section">
+          <div className="compose-title">Nội dung góp ý</div>
+          <textarea
+            className="compose-field"
+            autoFocus
+            aria-label="Nội dung góp ý"
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+          />
+          <p className="small-13 muted">Góp ý sẽ được gửi tới giảng viên. Giảng viên là người chỉnh sửa học liệu.</p>
+          <div className="compose-actions">
+            <button className="btn" onClick={onClose}>
+              Hủy
+            </button>
+            <button
+              className="btn primary"
+              disabled={busy || !content.trim()}
+              onClick={async () => {
+                const sent = await run(() =>
+                  lessonApi.sendFeedback(d.lesson.id, { targetType: target.type, targetId: target.id, targetLabel: target.label, content }),
+                );
+                if (sent) onSent();
+              }}
+            >
+              <Send size={16} /> Gửi góp ý
+            </button>
+          </div>
+        </section>
+      </aside>
+    </>
   );
 }
 

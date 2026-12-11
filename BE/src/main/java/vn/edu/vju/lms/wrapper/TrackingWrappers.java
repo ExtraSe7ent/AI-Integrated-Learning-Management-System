@@ -30,7 +30,21 @@ public final class TrackingWrappers {
     }
 
     public record TrackingView(String courseId, String courseCode, String courseName, Metric preparation, Metric live,
-            Metric postClass, List<AttentionRow> attention) {
+            Metric postClass, List<AttentionRow> attention, List<PrepRow> preparationByLesson, List<SessionRow> sessions,
+            List<AssignmentRow> assignments) {
+    }
+
+    /** "Chuẩn bị trước giờ học": students who read the slides and finished the before-class questions of a lesson. */
+    public record PrepRow(String lessonId, String title, java.time.Instant date, int slideDone, int preDone, boolean hasPre, int total) {
+    }
+
+    /** "Kết quả phiên trên lớp": one live session; accuracy is the share of correct answers, null when nobody answered. */
+    public record SessionRow(String id, String code, java.time.Instant date, int joined, int total, Integer accuracy, String status) {
+    }
+
+    /** "Bài tập & kiểm tra sau giờ học": submissions of the official attempt and their average score. */
+    public record AssignmentRow(String lessonId, String title, String lessonTitle, java.time.Instant due, int submitted, int total,
+            Double average, Double max, boolean open) {
     }
 
     public record RemindRequest(@NotNull List<String> studentIds) {

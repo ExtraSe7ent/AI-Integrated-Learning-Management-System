@@ -7,6 +7,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Collections;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -19,6 +22,10 @@ import vn.edu.vju.lms.dao.IAppealDao;
 import vn.edu.vju.lms.dao.ICourseDao;
 import vn.edu.vju.lms.dao.ICourseScheduleDao;
 import vn.edu.vju.lms.dao.ILiveAnswerDao;
+import vn.edu.vju.lms.entity.Attempt;
+import vn.edu.vju.lms.wrapper.TrackingWrappers.SessionRow;
+import vn.edu.vju.lms.wrapper.TrackingWrappers.AssignmentRow;
+import vn.edu.vju.lms.wrapper.TrackingWrappers.PrepRow;
 import vn.edu.vju.lms.dao.ILiveParticipantDao;
 import vn.edu.vju.lms.dao.ILiveQuestionDao;
 import vn.edu.vju.lms.dao.ILiveSessionDao;
@@ -193,7 +200,42 @@ public class TrackingServiceImpl implements TrackingService {
             }
         }
         attention.sort(Comparator.comparingInt(AttentionRow::progress));
-        return new TrackingView(courseId, course.getCode(), course.getName(), preparation, live, post, attention);
+
+        List<PrepRow> prep = new ArrayList<>();
+        List<AssignmentRow> assignments = new ArrayList<>();
+        for (Lesson lesson : data.lessons()) {
+            boolean hasPre = !data.questions(lesson.getId(), LearningMetrics.PRE).isEmpty();
+            if (metrics.hasSlide(lesson) || hasPre) {
+                int slideDone = (int) students.stream()
+                        .filter(s -> data.progress(lesson.getId(), s).map(p -> p.isSlideDone()).orElse(false)).count();
+                int preDone = hasPre ? (int) students.stream().filter(s -> data.preDone(lesson.getId(), s)).count() : 0;
+                prep.add(new PrepRow(lesson.getId(), lesson.getTitle(),
+                        lesson.getPreCloseAt() != null ? lesson.getPreCloseAt() : lesson.getPublishedAt(), slideDone, preDone, hasPre, total));
+            }
+            if (!data.questions(lesson.getId(), LearningMetrics.POST).isEmpty()) {
+                List<Attempt> official = students.stream().map(s -> data.official(lesson.getId(), s))
+                        .flatMap(Optional::stream).filter(at -> at.getSubmittedAt() != null).toList();
+                Double average = official.isEmpty() ? null
+                        : LearningMetrics.round1(official.stream().mapToDouble(at -> at.getScore() == null ? 0 : at.getScore()).average().orElse(0));
+                Double max = official.stream().map(Attempt::getMaxScore).filter(Objects::nonNull).findFirst().orElse(null);
+                String title = lesson.getPostTitle() != null && !lesson.getPostTitle().isBlank() ? lesson.getPostTitle() : "Bài tập sau giờ học";
+                assignments.add(new AssignmentRow(lesson.getId(), title, lesson.getTitle(),
+                        lesson.getPostCloseAt(), official.size(), total, average, max, !metrics.postClosed(lesson, now)));
+            }
+        }
+        Collections.reverse(prep);
+        Collections.reverse(assignments);
+        List<SessionRow> sessions = liveSessionDao.findByCourse(courseId).stream()
+                .filter(s -> !"WAITING".equals(s.getStatus())).limit(6).map(s -> {
+                    var answers = liveAnswerDao.findBySession(s.getId());
+                    Integer accuracy = answers.isEmpty() ? null
+                            : Math.round(answers.stream().filter(LiveAnswer::isCorrect).count() * 100f / answers.size());
+                    return new SessionRow(s.getId(), s.getCode(),
+                            s.getStartedAt() != null ? s.getStartedAt() : s.getCreatedAt(), participantDao.findBySession(s.getId()).size(),
+                            total, accuracy, s.getStatus());
+                }).toList();
+        return new TrackingView(courseId, course.getCode(), course.getName(), preparation, live, post, attention, prep, sessions,
+                assignments);
     }
 
     private static Metric metric(int done, int total, String label) {

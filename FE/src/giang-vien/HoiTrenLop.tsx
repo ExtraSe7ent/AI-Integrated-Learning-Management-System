@@ -32,8 +32,10 @@ export function DanhSachPhien() {
           <Plus size={15} /> Tạo phiên mới
         </button>
       </div>
-      <div className="filters">
-        <select className="select" style={{ width: 260 }} value={course} onChange={(e) => setCourse(e.target.value)} aria-label="Môn học">
+      <div className="filters labeled">
+        <label className="req-field" style={{ width: 280 }}>
+          <span className="label">Môn học</span>
+        <select className="select" value={course} onChange={(e) => setCourse(e.target.value)}>
           <option value="">Tất cả môn học</option>
           {courses.data?.map((c) => (
             <option key={c.id} value={c.id}>
@@ -41,11 +43,15 @@ export function DanhSachPhien() {
             </option>
           ))}
         </select>
-        <select className="select" style={{ width: 200 }} value={range} onChange={(e) => setRange(e.target.value)} aria-label="Khoảng thời gian">
-          <option value="">Mọi thời gian</option>
-          <option value="7">7 ngày qua</option>
-          <option value="30">30 ngày qua</option>
-        </select>
+        </label>
+        <label className="req-field" style={{ width: 300 }}>
+          <span className="label">Khoảng thời gian</span>
+          <select className="select" value={range} onChange={(e) => setRange(e.target.value)}>
+            <option value="">Mọi thời gian</option>
+            <option value="7">7 ngày qua</option>
+            <option value="30">30 ngày qua</option>
+          </select>
+        </label>
       </div>
       {!data ? (
         <Loading error={error} />
@@ -88,7 +94,7 @@ export function DanhSachPhien() {
                           Xem kết quả
                         </button>
                       ) : (
-                        <button className="btn sm primary" onClick={() => navigate(`/giang-vien/lop-truc-tiep/${s.id}`)}>
+                        <button className="btn sm" onClick={() => navigate(`/giang-vien/lop-truc-tiep/${s.id}`)}>
                           {s.status === "WAITING" ? "Mở phiên" : "Theo dõi"}
                         </button>
                       )}

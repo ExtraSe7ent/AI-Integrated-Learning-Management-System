@@ -51,15 +51,6 @@ export function lastAccess(iso?: string): string {
   return dateTime(iso);
 }
 
-export function ago(iso?: string): string {
-  if (!iso) return "";
-  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (minutes < 1) return "Vừa xong";
-  if (minutes < 60) return `${minutes} phút trước`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} giờ trước`;
-  return dateTime(iso);
-}
 
 export function bytes(size?: number): string {
   if (!size) return "";

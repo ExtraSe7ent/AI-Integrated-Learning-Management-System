@@ -69,28 +69,30 @@ export function CauHoi({
 
   return (
     <div>
-      <div className="row between wrap mb">
-        <div className="chips">
-          <button className={`chip ${phase === "PRE" ? "on" : ""}`} onClick={() => setPhase("PRE")}>
-            Trước giờ học ({data.pre.length})
-          </button>
-          <button className={`chip ${phase === "POST" ? "on" : ""}`} onClick={() => setPhase("POST")}>
-            Sau giờ học ({data.post.length})
-          </button>
-        </div>
+      <div className="seg mb" role="tablist">
+        <button role="tab" aria-selected={phase === "PRE"} className={phase === "PRE" ? "on" : ""} onClick={() => setPhase("PRE")}>
+          Trước giờ học ({data.pre.length})
+        </button>
+        <button role="tab" aria-selected={phase === "POST"} className={phase === "POST" ? "on" : ""} onClick={() => setPhase("POST")}>
+          Sau giờ học ({data.post.length})
+        </button>
+      </div>
+
+      <ScheduleBar key={`${lessonId}-${phase}`} lessonId={lessonId} settings={settings} editable={editable} onSaved={changed} />
+
+      <div className="row between wrap questions-head">
+        <h2>Câu hỏi</h2>
         {editable && (
           <div className="row">
             <button className="btn" onClick={() => setAi(true)}>
-              <Sparkles size={15} /> Tạo bằng AI
+              <Sparkles size={18} /> Tạo bằng AI
             </button>
-            <button className="btn primary" onClick={() => setPicking(true)}>
-              <Plus size={15} /> Thêm câu hỏi
+            <button className="btn" onClick={() => setPicking(true)}>
+              <Plus size={18} /> Thêm câu hỏi
             </button>
           </div>
         )}
       </div>
-
-      <ScheduleBar key={`${lessonId}-${phase}`} lessonId={lessonId} settings={settings} editable={editable} onSaved={changed} />
 
       {editing === "new" && newType && (
         <QuestionForm phase={phase} type={newType} busy={busy} onCancel={() => setEditing(undefined)} onSave={(b) => save(b)} />

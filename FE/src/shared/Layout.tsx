@@ -3,6 +3,11 @@ import { NavLink, Navigate, Outlet, useNavigate } from "react-router-dom";
 import {
   BarChart3,
   Bell,
+  BellRing,
+  Lightbulb,
+  ListChecks,
+  Sparkles,
+  SquarePen,
   BookOpen,
   CheckCheck,
   ChevronDown,
@@ -22,7 +27,6 @@ import {
 import { authApi, lecturerApi } from "../api/endpoints";
 import type { NotificationList, Role } from "../api/types";
 import { ROLE_HOME, useAccount } from "./AccountProvider";
-import { ChatFab } from "./ChatWidget";
 import { Field, Modal, useAction } from "./UI";
 import { initials } from "./format";
 
@@ -30,27 +34,35 @@ type NavItem = { to: string; label: string; icon: ReactNode; count?: number };
 
 const NAV: Record<Role, NavItem[]> = {
   "sinh-vien": [
-    { to: "/sinh-vien/tong-quan", label: "Tổng quan", icon: <LayoutGrid size={17} /> },
-    { to: "/sinh-vien/khoa-hoc", label: "Khóa học của tôi", icon: <BookOpen size={17} /> },
-    { to: "/sinh-vien/lop-truc-tiep", label: "Lớp học trực tiếp", icon: <Radio size={17} /> },
-    { to: "/sinh-vien/ket-qua", label: "Kết quả học tập", icon: <BarChart3 size={17} /> },
+    { to: "/sinh-vien/tong-quan", label: "Tổng quan", icon: <LayoutGrid size={22} /> },
+    { to: "/sinh-vien/khoa-hoc", label: "Khóa học của tôi", icon: <BookOpen size={22} /> },
+    { to: "/sinh-vien/lop-truc-tiep", label: "Lớp học trực tiếp", icon: <Radio size={22} /> },
+    { to: "/sinh-vien/ket-qua", label: "Kết quả học tập", icon: <BarChart3 size={22} /> },
+    { to: "/sinh-vien/tro-ly-ai", label: "Trợ lý AI", icon: <Sparkles size={22} /> },
+    { to: "/sinh-vien/luyen-tap", label: "Luyện tập", icon: <ListChecks size={22} /> },
   ],
   "giang-vien": [
-    { to: "/giang-vien/tong-quan", label: "Tổng quan", icon: <LayoutGrid size={17} /> },
-    { to: "/giang-vien/khoa-hoc", label: "Khóa giảng dạy", icon: <BookOpen size={17} /> },
-    { to: "/giang-vien/lop-truc-tiep", label: "Lớp học trực tiếp", icon: <Radio size={17} /> },
-    { to: "/giang-vien/theo-doi", label: "Theo dõi & bảng điểm", icon: <Users size={17} /> },
-    { to: "/giang-vien/phuc-khao", label: "Yêu cầu phúc khảo", icon: <MessageSquareWarning size={17} /> },
+    { to: "/giang-vien/tong-quan", label: "Tổng quan", icon: <LayoutGrid size={22} /> },
+    { to: "/giang-vien/khoa-hoc", label: "Khóa giảng dạy", icon: <BookOpen size={22} /> },
+    { to: "/giang-vien/lop-truc-tiep", label: "Lớp học trực tiếp", icon: <Radio size={22} /> },
+    { to: "/giang-vien/theo-doi", label: "Theo dõi & bảng điểm", icon: <Users size={22} /> },
+    { to: "/giang-vien/tro-ly-ai", label: "Trợ lý AI", icon: <Sparkles size={22} /> },
+    { to: "/giang-vien/phuc-khao", label: "Yêu cầu phúc khảo", icon: <MessageSquareWarning size={22} /> },
+    { to: "/giang-vien/cham-nhap", label: "Chấm nháp", icon: <SquarePen size={22} /> },
+    { to: "/giang-vien/phan-tich", label: "Phân tích học tập", icon: <Lightbulb size={22} /> },
   ],
   "truong-nhom-hp": [
-    { to: "/truong-nhom-hp/tong-quan", label: "Tổng quan", icon: <LayoutGrid size={17} /> },
-    { to: "/truong-nhom-hp/chuan-hoa", label: "Chuẩn hoá", icon: <ClipboardCheck size={17} /> },
+    { to: "/truong-nhom-hp/tong-quan", label: "Tổng quan", icon: <LayoutGrid size={22} /> },
+    { to: "/truong-nhom-hp/chuan-hoa", label: "Chuẩn hoá", icon: <ClipboardCheck size={22} /> },
   ],
   "truong-khoa": [
-    { to: "/truong-khoa/tong-quan", label: "Tổng quan khoa", icon: <Building2 size={17} /> },
-    { to: "/truong-khoa/hoc-phan", label: "Học phần", icon: <Library size={17} /> },
+    { to: "/truong-khoa/tong-quan", label: "Tổng quan khoa", icon: <Building2 size={22} /> },
+    { to: "/truong-khoa/hoc-phan", label: "Học phần", icon: <Library size={22} /> },
   ],
-  admin: [{ to: "/admin/tai-khoan", label: "Quản lý tài khoản", icon: <Users size={17} /> }],
+  admin: [
+    { to: "/admin/tai-khoan", label: "Quản lý tài khoản", icon: <Users size={22} /> },
+    { to: "/admin/nhac-han", label: "Nhắc hạn học tập", icon: <BellRing size={22} /> },
+  ],
 };
 
 const PREFIX: Record<Role, string> = {
@@ -94,23 +106,47 @@ function Shell({ role }: { role: Role }) {
 
   return (
     <div className="shell">
-      <header className="topbar">
+      <aside className="sidebar">
         <a className="brand" href={ROLE_HOME[role]}>
-          <img src="/brand/vju-seal.jpeg" alt="" />
+          <img src="/brand/vju-logo-tron.png" alt="" width={44} height={44} />
           VJU Learning
         </a>
+        <nav aria-label="Điều hướng">
+          {items.map((item) => (
+            <NavLink key={item.to} to={item.to} className={({ isActive }) => (isActive ? "active" : "")}>
+              {item.icon}
+              {item.label}
+              {item.count ? <span className="count">{item.count}</span> : null}
+            </NavLink>
+          ))}
+        </nav>
+      </aside>
+      <header className="topbar">
         <div className="spacer" />
-        <button className="bell" onClick={() => setPanel(true)} aria-label="Thông báo">
-          <Bell size={20} />
-          {notes.unread > 0 && <span className="dot" />}
-        </button>
+        <div className="bell-wrap">
+          <button className={`bell ${panel ? "on" : ""}`} onClick={() => setPanel((p) => !p)} aria-label="Thông báo" aria-expanded={panel}>
+            <Bell size={24} />
+            {notes.unread > 0 && <span className="dot" />}
+          </button>
+          {panel && (
+            <NotificationPanel
+              notes={notes}
+              onClose={() => setPanel(false)}
+              onChanged={loadNotes}
+              onOpen={(link) => {
+                setPanel(false);
+                if (link) navigate(link);
+              }}
+            />
+          )}
+        </div>
         <button className="account-chip" onClick={() => setMenu((m) => !m)}>
           <span className="avatar">{initials(account?.name)}</span>
           <span className="who">
             <span className="strong">{account?.name}</span>
             <small>{role === "sinh-vien" ? `${account?.id} · ${account?.roleLabel}` : account?.roleLabel}</small>
           </span>
-          <ChevronDown size={16} />
+          <ChevronDown size={18} />
         </button>
         {menu && (
           <div className="menu" onMouseLeave={() => setMenu(false)}>
@@ -151,32 +187,11 @@ function Shell({ role }: { role: Role }) {
           </div>
         )}
       </header>
-      <nav className="sidebar" aria-label="Điều hướng">
-        {items.map((item) => (
-          <NavLink key={item.to} to={item.to} className={({ isActive }) => (isActive ? "active" : "")}>
-            {item.icon}
-            {item.label}
-            {item.count ? <span className="count">{item.count}</span> : null}
-          </NavLink>
-        ))}
-      </nav>
       <main className="content">
         <Outlet />
       </main>
       <footer className="foot">VJU Learning · Cùng học, cùng tiến bộ.</footer>
-      {panel && (
-        <NotificationPanel
-          notes={notes}
-          onClose={() => setPanel(false)}
-          onChanged={loadNotes}
-          onOpen={(link) => {
-            setPanel(false);
-            if (link) navigate(link);
-          }}
-        />
-      )}
       {changing && <ChangePassword onClose={() => setChanging(false)} />}
-      {(role === "giang-vien" || role === "sinh-vien") && <ChatFab />}
     </div>
   );
 }

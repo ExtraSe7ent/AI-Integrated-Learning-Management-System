@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ChevronRight, FileSpreadsheet, Search, Upload, UserPlus, X } from "lucide-react";
+import { Check, ChevronRight, CircleAlert, FileSpreadsheet, Plus, Search, Upload, Users } from "lucide-react";
 import { deanApi } from "../api/endpoints";
 import type { CourseDetail, EnrollCheck, EnrolledStudent } from "../api/types";
 import { pick, readSheet } from "../shared/excel";
 import { Confirm, Drawer, Empty, Loading, Pager, Tabs, useAction, useLoad, useToast } from "../shared/UI";
-import { date } from "../shared/format";
+import { date, initials } from "../shared/format";
 
 const PAGE = 10;
 
@@ -17,78 +17,106 @@ export function ChiTietKhoaHoc() {
   const [selected, setSelected] = useState<string[]>([]);
   const [removing, setRemoving] = useState<EnrolledStudent[]>();
   const [page, setPage] = useState(0);
+  const [q, setQ] = useState("");
   const { run, busy } = useAction();
   const toast = useToast();
   if (!data) return <Loading error={error} />;
-  const { course, students } = data;
+  const { course } = data;
+  const students = q
+    ? data.students.filter((s) => `${s.id} ${s.name}`.toLowerCase().includes(q.trim().toLowerCase()))
+    : data.students;
   const shown = students.slice(page * PAGE, page * PAGE + PAGE);
   const allOnPage = shown.length > 0 && shown.every((s) => selected.includes(s.id));
 
   return (
     <>
       <div className="crumbs">
-        <Link to="/truong-khoa/hoc-phan">Học phần</Link> <ChevronRight size={13} /> {course.code}
+        <Link to="/truong-khoa/hoc-phan">Học phần</Link> <ChevronRight size={14} />
+        <span className="here">
+          {course.code} · {course.name}
+        </span>
       </div>
       <div className="page-head">
+        <h1>{course.name}</h1>
+      </div>
+      <div className="card info-strip">
         <div>
-          <div className="title-red">
-            {course.code} · {course.name}
+          <div className="k">Mã học phần</div>
+          <div className="v">
+            {course.code}
+            {course.credits ? ` · ${course.credits} tín chỉ` : ""}
           </div>
         </div>
-        <button className="btn primary" onClick={() => setAdding("list")}>
-          <UserPlus size={15} /> Thêm sinh viên
-        </button>
-      </div>
-      <div className="card grid-4">
         <div>
-          <div className="small muted">Mã học phần</div>
-          <div className="strong">{course.code}</div>
+          <div className="k">Học kỳ</div>
+          <div className="v">{course.semester}</div>
         </div>
         <div>
-          <div className="small muted">Học kỳ</div>
-          <div className="strong">{course.semester}</div>
+          <div className="k">Giảng viên</div>
+          <div className="v">{course.lecturerName}</div>
         </div>
         <div>
-          <div className="small muted">Giảng viên</div>
-          <div className="strong">{course.lecturerName}</div>
-        </div>
-        <div>
-          <div className="small muted">Trưởng nhóm HP</div>
-          <div className="strong">{course.leaderName}</div>
+          <div className="k">Trưởng nhóm HP</div>
+          <div className="v">{course.leaderName}</div>
         </div>
       </div>
-      <div className="section-title row between">
+      <div className="section-title between">
         <div className="row">
           <h2>Sinh viên</h2>
-          <span className="badge">{students.length}</span>
+          <span className="count-pill">{data.students.length}</span>
         </div>
-        {selected.length > 0 && (
-          <div className="row">
-            <span className="strong">Đã chọn {selected.length}</span>
-            <button className="btn sm" onClick={() => setSelected([])}>
+        {selected.length > 0 ? (
+          <div className="row" style={{ gap: 12 }}>
+            <span className="red strong small-13">Đã chọn {selected.length}</span>
+            <button className="btn" onClick={() => setSelected([])}>
               Bỏ chọn
             </button>
-            <button className="btn sm danger" onClick={() => setRemoving(students.filter((s) => selected.includes(s.id)))}>
+            <button className="btn primary" onClick={() => setRemoving(data.students.filter((s) => selected.includes(s.id)))}>
               Gỡ khỏi khóa học
             </button>
           </div>
+        ) : (
+          data.students.length > 0 && (
+            <div className="row" style={{ gap: 12 }}>
+              <div className="search" style={{ width: 240 }}>
+                <Search size={16} />
+                <input
+                  className="input"
+                  placeholder="Tìm theo mã hoặc tên…"
+                  value={q}
+                  onChange={(e) => {
+                    setQ(e.target.value);
+                    setPage(0);
+                  }}
+                />
+              </div>
+              <button className="btn primary" onClick={() => setAdding("list")}>
+                <Plus size={18} /> Thêm sinh viên
+              </button>
+            </div>
+          )
         )}
       </div>
       <div className="card flat">
-        {students.length === 0 ? (
-          <Empty title="Chưa có sinh viên trong khóa học">
-            <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
+        {data.students.length === 0 ? (
+          <div className="empty-block">
+            <span className="icon-tile red lg">
+              <Users size={20} />
+            </span>
+            <div className="title">Chưa có sinh viên trong khóa học</div>
+            <div className="sub">Thêm sinh viên để họ truy cập học liệu của khóa học.</div>
+            <div className="row" style={{ gap: 12, marginTop: 8 }}>
               <button className="btn primary" onClick={() => setAdding("list")}>
-                <UserPlus size={15} /> Thêm sinh viên
+                <Plus size={18} /> Thêm sinh viên
               </button>
               <button className="btn" onClick={() => setAdding("excel")}>
-                <FileSpreadsheet size={15} /> Nhập từ file Excel
+                Nhập từ file Excel
               </button>
             </div>
-          </Empty>
+          </div>
         ) : (
           <>
-            <table className="table">
+            <table className="table compact">
               <thead>
                 <tr>
                   <th style={{ width: 40 }}>
@@ -115,17 +143,18 @@ export function ChiTietKhoaHoc() {
                     <td>
                       <input
                         type="checkbox"
+                        className="check"
                         aria-label={`Chọn ${s.name}`}
                         checked={selected.includes(s.id)}
                         onChange={() => setSelected((list) => (list.includes(s.id) ? list.filter((x) => x !== s.id) : [...list, s.id]))}
                       />
                     </td>
-                    <td className="strong">{s.id}</td>
+                    <td>{s.id}</td>
                     <td>{s.name}</td>
-                    <td className="muted">{s.email}</td>
+                    <td>{s.email}</td>
                     <td>{date(s.addedAt)}</td>
-                    <td>
-                      <button className="btn sm" onClick={() => setRemoving([s])}>
+                    <td style={{ textAlign: "right" }}>
+                      <button className="link" onClick={() => setRemoving([s])}>
                         Gỡ
                       </button>
                     </td>
@@ -145,7 +174,6 @@ export function ChiTietKhoaHoc() {
       {adding && (
         <AddStudents
           courseId={courseId}
-          courseCode={course.code}
           initial={adding}
           onClose={() => setAdding(undefined)}
           onAdded={() => {
@@ -158,7 +186,6 @@ export function ChiTietKhoaHoc() {
         <Confirm
           title={`Gỡ ${removing.length} sinh viên khỏi khóa học?`}
           confirm={`Gỡ ${removing.length} sinh viên`}
-          danger
           busy={busy}
           onClose={() => setRemoving(undefined)}
           onConfirm={async () => {
@@ -171,7 +198,10 @@ export function ChiTietKhoaHoc() {
             }
           }}
         >
-          {removing.map((s) => s.name).join(", ")} sẽ không còn truy cập khóa học {course.code}.
+          {removing.length > 1
+            ? `${removing.slice(0, -1).map((s) => s.name).join(", ")} và ${removing[removing.length - 1].name}`
+            : removing[0].name}{" "}
+          sẽ không còn truy cập khóa học {course.code}.
         </Confirm>
       )}
     </>
@@ -181,13 +211,11 @@ export function ChiTietKhoaHoc() {
 /** Panel "Thêm sinh viên": Chọn từ danh sách hoặc Nhập từ file Excel (Hình 59 – 60). */
 function AddStudents({
   courseId,
-  courseCode,
   initial,
   onClose,
   onAdded,
 }: {
   courseId: string;
-  courseCode: string;
   initial: "list" | "excel";
   onClose: () => void;
   onAdded: () => void;
@@ -226,7 +254,6 @@ function AddStudents({
   return (
     <Drawer
       title="Thêm sinh viên"
-      wide
       onClose={onClose}
       footer={
         <>
@@ -260,10 +287,10 @@ function AddStudents({
       />
       {tab === "list" ? (
         <>
-          <div className="filters">
+          <div className="filters" style={{ marginBottom: 14 }}>
             <div className="search" style={{ maxWidth: "none" }}>
-              <Search size={15} />
-              <input className="input" placeholder="Tìm mã hoặc tên sinh viên" value={q} onChange={(e) => setQ(e.target.value)} />
+              <Search size={16} />
+              <input className="input" placeholder="Tìm theo mã hoặc tên…" value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
             <select className="select" style={{ width: 130 }} value={cohort} onChange={(e) => setCohort(e.target.value)} aria-label="Khóa">
               <option value="">Tất cả khóa</option>
@@ -273,42 +300,45 @@ function AddStudents({
             </select>
           </div>
           <div className="row between mb">
-            <label className="check">
+            <label className="check-row">
               <input
                 type="checkbox"
+                className="check"
                 checked={list.length > 0 && list.every((c) => picked.includes(c.id))}
                 onChange={(e) => setPicked(e.target.checked ? [...new Set([...picked, ...list.map((c) => c.id)])] : [])}
               />
               Chọn tất cả
             </label>
-            <span className="strong">Đã chọn {picked.length}</span>
+            <span className="red strong small-13">Đã chọn {picked.length}</span>
           </div>
           {!candidates.data ? (
             <Loading error={candidates.error} />
           ) : (
-            <div className="card flat" style={{ maxHeight: 460, overflow: "auto" }}>
+            <div className="pick-list">
               {list.length === 0 && <Empty title="Không còn sinh viên phù hợp" />}
               {list.map((c) => (
-                <label key={c.id} className="list-item click">
+                <label key={c.id} className="pick-row">
                   <input
                     type="checkbox"
+                    className="check"
                     checked={picked.includes(c.id)}
                     onChange={() => setPicked((p) => (p.includes(c.id) ? p.filter((x) => x !== c.id) : [...p, c.id]))}
                   />
-                  <div className="grow">
-                    <div className="strong">{c.name}</div>
-                    <div className="small muted">
-                      {c.id} · {c.email}
-                    </div>
-                  </div>
-                  {c.cohort && <span className="badge">{c.cohort}</span>}
+                  <span className="avatar sm">{initials(c.name)}</span>
+                  <span>
+                    <span className="name">{c.name}</span>
+                    <span className="sub">
+                      {c.id}
+                      {c.cohort ? ` · ${c.cohort}` : ""}
+                    </span>
+                  </span>
                 </label>
               ))}
             </div>
           )}
         </>
       ) : (
-        <div className="stack">
+        <div className="drawer-stack">
           <input
             ref={file}
             type="file"
@@ -320,52 +350,71 @@ function AddStudents({
               e.target.value = "";
             }}
           />
-          <p className="muted">Tệp .xlsx có cột "Mã sinh viên" (hoặc MSSV). Dòng lỗi sẽ được bỏ qua khi thêm.</p>
           {fileName ? (
-            <div className="card row">
-              <FileSpreadsheet size={20} className="green" />
+            <div className="import-file">
+              <span className="icon-tile red">
+                <FileSpreadsheet size={18} />
+              </span>
               <div className="grow">
-                <div className="strong">{fileName}</div>
-                <div className="small muted">{rows.length} mã sinh viên</div>
+                <div className="name">{fileName}</div>
+                <div className="sub">{rows.length} mã sinh viên</div>
               </div>
-              <button className="btn sm" onClick={() => file.current?.click()}>
+              <button className="link" onClick={() => file.current?.click()}>
                 Đổi file
-              </button>
-              <button className="btn ghost sm" aria-label="Bỏ file" onClick={() => { setFileName(undefined); setRows([]); setCheck(undefined); }}>
-                <X size={14} />
               </button>
             </div>
           ) : (
-            <button className="btn" style={{ padding: 28, borderStyle: "dashed" }} onClick={() => file.current?.click()}>
-              <Upload size={16} /> Chọn tệp danh sách sinh viên (.xlsx)
-            </button>
+            <div className="import-drop">
+              <span className="icon-tile red lg">
+                <Upload size={20} />
+              </span>
+              <div className="title">Chọn tệp danh sách sinh viên (.xlsx)</div>
+              <div className="sub">Tệp có cột "Mã sinh viên" (hoặc MSSV).</div>
+              <button className="btn" onClick={() => file.current?.click()}>
+                Chọn file
+              </button>
+            </div>
           )}
           {check && (
             <>
-              <div className="grid-3">
-                <div className="card stat">
-                  <span className="value">{check.total}</span>
-                  <span className="label">mã sinh viên</span>
+              <div className="grid-2 import-stats">
+                <div className="import-stat">
+                  <span className="icon-tile green lg">
+                    <Check size={20} />
+                  </span>
+                  <div>
+                    <div className="value">{check.valid}</div>
+                    <div className="sub">Hợp lệ</div>
+                  </div>
                 </div>
-                <div className="card stat">
-                  <span className="value green">{check.valid}</span>
-                  <span className="label">hợp lệ</span>
-                </div>
-                <div className="card stat">
-                  <span className="value">{check.issues.length}</span>
-                  <span className="label">không thêm được</span>
+                <div className="import-stat">
+                  <span className="icon-tile red lg">
+                    <CircleAlert size={20} />
+                  </span>
+                  <div>
+                    <div className="value">{check.issues.length}</div>
+                    <div className="sub">Không tìm thấy</div>
+                  </div>
                 </div>
               </div>
               {check.issues.length > 0 && (
-                <div className="card">
-                  <h3 className="mb">Cần kiểm tra lại</h3>
-                  {check.issues.map((i) => (
-                    <div key={i.row + i.code} className="row small" style={{ padding: "4px 0" }}>
-                      <span className="strong">{i.code}</span> · <span className="red">{i.message}</span> · <span className="muted">dòng {i.row}</span>
-                    </div>
-                  ))}
-                  <p className="small muted mt-s">Các dòng này sẽ được bỏ qua khi thêm vào khóa học {courseCode}.</p>
-                </div>
+                <>
+                  <div className="drawer-title">Cần kiểm tra lại</div>
+                  <div className="import-issues">
+                    {check.issues.map((i) => (
+                      <div key={i.row + i.code} className="issue">
+                        <CircleAlert size={16} />
+                        <div>
+                          <div className="name">{i.code}</div>
+                          <div className="sub">
+                            {i.message} · dòng {i.row}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="small-13 muted">{check.issues.length} dòng này sẽ được bỏ qua khi thêm.</p>
+                </>
               )}
             </>
           )}

@@ -462,6 +462,19 @@ export type TrackingView = {
   live: Metric;
   postClass: Metric;
   attention: { studentId: string; name: string; reason: string; progress: number }[];
+  preparationByLesson: { lessonId: string; title: string; date?: string; slideDone: number; preDone: number; hasPre: boolean; total: number }[];
+  sessions: { id: string; code: string; date: string; joined: number; total: number; accuracy?: number; status: string }[];
+  assignments: {
+    lessonId: string;
+    title: string;
+    lessonTitle: string;
+    due?: string;
+    submitted: number;
+    total: number;
+    average?: number;
+    max?: number;
+    open: boolean;
+  }[];
 };
 export type GradebookView = {
   courseId: string;
@@ -535,3 +548,57 @@ export type AgentGrant = { id: string; userId: string; clientId: string; clientN
 export type AgentConnectionPage = { status: "READY" | "DISABLED"; mcpUrl?: string; manageUrl?: string; connections: AgentGrant[] };
 export type NotificationView = { id: string; category: string; message: string; link?: string; read: boolean; createdAt: string };
 export type NotificationList = { unread: number; items: NotificationView[] };
+
+/* Hỗ trợ học tập (Figma "06 · AI"). */
+export type DueReminder = {
+  studentId: string;
+  studentName: string;
+  studentEmail?: string;
+  courseId: string;
+  courseCode: string;
+  lessonId: string;
+  title: string;
+  phase: "PRE" | "POST";
+  deadline: string;
+  progress: string;
+  reminded: boolean;
+  emailSubject: string;
+  emailBody: string;
+};
+export type ReminderEntry = {
+  id: string;
+  createdAt: string;
+  studentId: string;
+  studentName: string;
+  courseCode: string;
+  lessonTitle: string;
+  channel: "SYSTEM" | "EMAIL";
+  status: "RECORDED" | "SENT" | "SIMULATED";
+};
+export type ReminderScan = { students: number; recorded: number; emailed: number; mailConfigured: boolean; due: DueReminder[] };
+export type TutorAnswer = { answer: string; pages: number[]; grounded: boolean; simulated: boolean };
+export type PracticeQuestion = { number: number; content: string; options: string[]; correctIndex: number; explanation: string };
+export type PracticeSet = { lessonTitle: string; fromPage: number; toPage: number; questions: PracticeQuestion[] };
+export type EssayDraft = {
+  attemptId: string;
+  questionId: string;
+  studentId: string;
+  studentName: string;
+  lessonId: string;
+  lessonTitle: string;
+  question: string;
+  answer: string;
+  aiPoints: number;
+  aiComment?: string;
+  max: number;
+  submittedAt: string;
+};
+export type InsightRow = { topic: string; observed: string; suggestion: string; lessonId: string; wrong: number; total: number };
+export type CourseInsights = {
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  rows: InsightRow[];
+  studentsNeedingSupport: number;
+  attempts: number;
+};

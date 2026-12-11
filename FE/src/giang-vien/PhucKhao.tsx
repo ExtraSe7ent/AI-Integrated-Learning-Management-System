@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { CheckCircle2, ChevronRight } from "lucide-react";
+import { CheckCircle2, ChevronRight, Search } from "lucide-react";
 import { lecturerApi } from "../api/endpoints";
 import type { AppealView } from "../api/types";
 import { Empty, Field, Loading, StatusBadge, useAction, useLoad } from "../shared/UI";
-import { dateTime, letters, num } from "../shared/format";
+import { dateTime, initials, letters, num } from "../shared/format";
 import { TYPE_LABEL } from "../shared/Quiz";
 
 type Filter = "ALL" | "PENDING" | "RESPONDED";
@@ -13,27 +13,48 @@ type Filter = "ALL" | "PENDING" | "RESPONDED";
 export function PhucKhao() {
   const navigate = useNavigate();
   const [filter, setFilter] = useState<Filter>("ALL");
+  const [course, setCourse] = useState("");
+  const [q, setQ] = useState("");
   const { data, error } = useLoad(() => lecturerApi.appeals("ALL"), []);
   if (!data) return <Loading error={error} />;
-  const count = (f: Filter) => data.filter((a) => f === "ALL" || a.status === f).length;
-  const rows = data.filter((a) => filter === "ALL" || a.status === filter);
+  const courses = [...new Map(data.map((a) => [a.courseId, a.courseCode])).entries()];
+  const scoped = data.filter(
+    (a) => (!course || a.courseId === course) && (!q || `${a.studentName} ${a.studentId}`.toLowerCase().includes(q.trim().toLowerCase())),
+  );
+  const count = (f: Filter) => scoped.filter((a) => f === "ALL" || a.status === f).length;
+  const rows = scoped.filter((a) => filter === "ALL" || a.status === filter);
   return (
     <>
       <div className="page-head">
         <h1>Yêu cầu phúc khảo</h1>
       </div>
-      <div className="chips mb">
-        {(
-          [
-            ["ALL", "Tất cả"],
-            ["PENDING", "Chờ xử lý"],
-            ["RESPONDED", "Đã phản hồi"],
-          ] as const
-        ).map(([key, label]) => (
-          <button key={key} className={`chip ${filter === key ? "on" : ""}`} onClick={() => setFilter(key)}>
-            {label} ({count(key)})
-          </button>
-        ))}
+      <div className="filters">
+        <div className="pill-tabs" role="tablist">
+          {(
+            [
+              ["ALL", "Tất cả"],
+              ["PENDING", "Chờ xử lý"],
+              ["RESPONDED", "Đã phản hồi"],
+            ] as const
+          ).map(([key, label]) => (
+            <button key={key} role="tab" aria-selected={filter === key} className={filter === key ? "on" : ""} onClick={() => setFilter(key)}>
+              {label} <span className="num">{count(key)}</span>
+            </button>
+          ))}
+        </div>
+        <span className="grow" />
+        <select className="select" style={{ width: 240 }} value={course} onChange={(e) => setCourse(e.target.value)} aria-label="Khóa học">
+          <option value="">Tất cả khóa học</option>
+          {courses.map(([id, code]) => (
+            <option key={id} value={id}>
+              {code}
+            </option>
+          ))}
+        </select>
+        <div className="search" style={{ maxWidth: 240 }}>
+          <Search size={16} />
+          <input className="input" placeholder="Tìm tên hoặc MSSV" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
       </div>
       <div className="card flat">
         {rows.length === 0 ? (
@@ -53,19 +74,23 @@ export function PhucKhao() {
               {rows.map((a) => (
                 <tr key={a.id} className="click" onClick={() => navigate(`/giang-vien/phuc-khao/${a.id}`)}>
                   <td>
-                    <div className="strong">{a.studentName}</div>
-                    <div className="small muted">{a.studentId}</div>
+                    <div className="person">
+                      <span className="avatar">{initials(a.studentName)}</span>
+                      <div>
+                        <div className="name">{a.studentName}</div>
+                        <div className="sub">{a.studentId}</div>
+                      </div>
+                    </div>
                   </td>
                   <td>
                     {a.lessonTitle.split(":")[0]} · Câu {a.questionNumber}
-                    <div className="small muted">{a.courseCode}</div>
                   </td>
                   <td>{dateTime(a.createdAt)}</td>
                   <td>
-                    <StatusBadge status={a.status} />
+                    <span className={`tag ${a.status === "PENDING" ? "red" : "green"}`}>{a.status === "PENDING" ? "Chờ xử lý" : "Đã phản hồi"}</span>
                   </td>
                   <td>
-                    <button className="btn sm">{a.status === "PENDING" ? "Chấm lại" : "Xem"}</button>
+                    <span className="link underline">{a.status === "PENDING" ? "Chấm lại" : "Xem"}</span>
                   </td>
                 </tr>
               ))}
